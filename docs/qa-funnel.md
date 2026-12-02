@@ -1,0 +1,16 @@
+# Three-Tier QA Funnel
+
+Never rely solely on unisolated self-review for non-trivial changes. Run verification strictly from cheapest deterministic checks upward:
+
+## Tier 0 — Deterministic Python Gate (Mandatory, 0 Tokens)
+Run before every commit or PR:
+```bash
+PYTHONPATH=src python3 -B -m workbench_core --json verify-core --portable
+```
+Executes in fail-fast order: `lint (L01–L08)` -> `validate` (skill SHA-256 & license checks) -> `doctor` -> `unittest`.
+
+## Tier 1 — Fast Surface Sweep (Read-Only)
+When changes span multiple modules, docs, or skills, run a lightweight read-only sweep over changed files to catch edge cases, missing assertions, or doc drift.
+
+## Tier 2 — Blind Deep Review (Compact Context)
+Send only the exact diff/target files (without builder rationale) to an independent model/CLI (`codex`, `claude-code`, or `opencode` in read-only mode) or a fresh-context blind subagent if external CLIs are unavailable or out of quota. Record honest provenance (`CROSS_MODEL` vs `FRESH_CONTEXT_SAME_HOST`) in your PR summary.

@@ -1,0 +1,101 @@
+"""Repository layout abstraction supporting both Core and OSS starter topologies."""
+from dataclasses import dataclass
+from pathlib import Path
+
+
+@dataclass(frozen=True)
+class RepoLayout:
+    mode: str
+    src_dir: str
+    tests_dir: str
+    config_dir: str
+    skills_dir: str
+    local_catalog_dir: str
+    registry_dir: str
+    templates_dir: str
+    branch_registry_path: str
+    registry_lock_path: str
+    projects_dir: str
+    qa_dir: str
+    qa_runs_dir: str
+    docs_dir: str
+    surfaces_path: str
+    curated_sources_path: str
+    default_registry: str
+    default_registry_v2: str
+
+
+CORE_LAYOUT = RepoLayout(
+    mode="core",
+    src_dir="03_CAPABILITY_ROUTING/src",
+    tests_dir="03_CAPABILITY_ROUTING/tests",
+    config_dir="03_CAPABILITY_ROUTING/config",
+    skills_dir="02_SKILL_LIBRARY",
+    local_catalog_dir="02_SKILL_LIBRARY/local_catalog",
+    registry_dir="02_SKILL_LIBRARY/registry",
+    templates_dir="04_PROJECT_FACTORY/templates",
+    branch_registry_path="04_PROJECT_FACTORY/PROJECT_BRANCH_REGISTRY.json",
+    registry_lock_path="04_PROJECT_FACTORY/.project-registry.lock",
+    projects_dir="10_PROJECTS",
+    qa_dir="06_QA",
+    qa_runs_dir="06_QA/workbench_runs",
+    docs_dir="01_ARCHITECTURE",
+    surfaces_path="03_CAPABILITY_ROUTING/config/harness_surfaces.json",
+    curated_sources_path="02_SKILL_LIBRARY/curated_skill_sources.json",
+    default_registry="02_SKILL_LIBRARY/registry/SHARED_SKILL_REGISTRY_V0.1.json",
+    default_registry_v2="02_SKILL_LIBRARY/registry/SHARED_SKILL_REGISTRY_V0.2.json",
+)
+
+OSS_LAYOUT = RepoLayout(
+    mode="oss",
+    src_dir="src",
+    tests_dir="tests",
+    config_dir="config",
+    skills_dir="skills",
+    local_catalog_dir="skills/local_catalog",
+    registry_dir="skills/registry",
+    templates_dir="templates",
+    branch_registry_path="config/project_registry.json",
+    registry_lock_path="config/.project-registry.lock",
+    projects_dir="workspaces",
+    qa_dir="workspaces/qa",
+    qa_runs_dir="workspaces/qa/runs",
+    docs_dir="docs",
+    surfaces_path="config/harness_surfaces.json",
+    curated_sources_path="skills/curated_skill_sources.json",
+    default_registry="skills/registry/skills_index.json",
+    default_registry_v2="skills/registry/skills_index.json",
+)
+
+
+def _match_layout(root_path):
+    if (root_path / "03_CAPABILITY_ROUTING/config").is_dir():
+        return CORE_LAYOUT
+    if (root_path / "config").is_dir() and (root_path / "skills").is_dir():
+        return OSS_LAYOUT
+    if (root_path / "pyproject.toml").is_file() and (root_path / "src/workbench_core").is_dir():
+        return OSS_LAYOUT
+    return None
+
+
+def detect_layout(root, *, strict=False):
+    """Detect whether root follows Core numbered layout or clean OSS starter layout."""
+    matched = _match_layout(Path(root))
+    if matched is not None:
+        return matched
+    if strict:
+        raise ValueError(f"unrecognized Workbench repository layout at {root}")
+    return CORE_LAYOUT
+
+
+def discover_repo_root(module_file):
+    """Discover the repository root cleanly for both Core and OSS layouts."""
+    resolved = Path(module_file).resolve()
+    cursor = resolved.parent
+    for _ in range(7):
+        if _match_layout(cursor) is not None:
+            return cursor
+        if cursor.parent == cursor:
+            break
+        cursor = cursor.parent
+    return resolved.parents[3] if "03_CAPABILITY_ROUTING" in resolved.parts else resolved.parents[2]

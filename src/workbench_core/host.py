@@ -1,0 +1,361 @@
+"""Evidence-backed ADE (Agentic Development Environment) adapters.
+
+Core owns the local Skill catalogue and hash-checked loader. ADE adapters
+describe native discovery/invocation capabilities and compliance level; they
+must not gate Core's ability to select and read a catalogue Skill.
+"""
+from dataclasses import dataclass
+
+from datetime import date, datetime
+from pathlib import Path
+import re
+
+from .layout import detect_layout
+from .ledger import SENSITIVE
+from .paths import read_json
+
+CONFIG = "03_CAPABILITY_ROUTING/config"
+R14 = "NWU R14_CAPABILITY_SELECTION_JOB_SKILL_AGENT_SUBAGENT_CONTINUITY_REPORT_2026-11-27.md"
+MCP_HANDSHAKES = frozenset({"UNTESTED", "PROTOCOL_OK", "VERIFIED", "FAILED", "DISABLED"})
+MCP_SOURCES = frozenset({"user_config", "plugin"})
+MCP_TYPES = frozenset({"stdio", "streamable_http", "http", "sse", "plugin_mcp"})
+CLI_VERSION_STATUSES = frozenset({"OBSERVED", "NOT_FOUND_OR_FAILED"})
+_ISO_DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}(?:T.+)?\Z")
+COMPLIANCE_LEVELS = frozenset({
+    "NATIVE", "ADAPTER_BACKED", "INSTRUCTION_BACKED", "REFERENCE_ONLY", "LEGACY_BRIDGE",
+})
+
+
+@dataclass(frozen=True)
+class Host:
+    id: str
+    runtime: str
+    version: str | None
+    verified: tuple[str, ...]
+    declared: tuple[str, ...]
+    unknown: tuple[str, ...]
+    evidence: tuple[str, ...]
+    unavailable: tuple[str, ...] = ()
+    compliance_level: str = "ADAPTER_BACKED"
+    skill_dirs: tuple[str, ...] = ()
+    subagent_format: str | None = None
+
+    def __post_init__(self):
+        if self.compliance_level not in COMPLIANCE_LEVELS:
+            raise ValueError(f"invalid ADE compliance_level: {self.compliance_level}")
+
+    def capability(self, name):
+        """Return evidence level without conflating declaration and observation."""
+        if name in self.verified:
+            return "AVAILABLE"
+        if name in self.unavailable:
+            return "UNAVAILABLE"
+        if name in self.declared:
+            return "DECLARED"
+        return "UNKNOWN"
+
+    def assess(self, skill):
+        """Assess host compatibility only; local catalogue access belongs to Core."""
+        supported = skill.get("supported_hosts")
+        if supported is not None and self.id not in supported:
+            return "HOST_UNSUPPORTED"
+
+        dependencies = skill.get("dependencies", [])
+        dependency_states = [self.capability(dep) for dep in dependencies]
+        if "UNAVAILABLE" in dependency_states:
+            return "DEPENDENCY_UNAVAILABLE"
+        if any(state != "AVAILABLE" for state in dependency_states):
+            return "DEPENDENCY_UNKNOWN"
+
+        # compatibility is free-text prerequisite metadata, not proof that a
+        # host cannot read the Skill. Keep unresolved prerequisites distinct.
+        if skill.get("compatibility") and not dependencies:
+            return "SKILL_COMPATIBILITY_UNVERIFIED"
+        return "AVAILABLE"
+
+
+ADEProfile = Host
+
+
+class Codex(Host):
+    def __init__(self):
+        super().__init__(
+            "codex", "Codex CLI", "0.171.0", (),
+            ("chatgpt-login", "144-global-skills-inventory",
+             "skill:native-invoke", "skill:local-discovery", "worktree:native"),
+            ("mcp:handshake", "subagent:delegation"),
+            (R14, "https://learn.chatgpt.com/docs/build-skills",
+             "03_CAPABILITY_ROUTING/tests/test_core.py"),
+            ("feature:multi_agent_v2", "feature:runtime_agent_instances"),
+            compliance_level="ADAPTER_BACKED",
+            skill_dirs=(".agents/skills", "~/.codex/skills"),
+            subagent_format=".codex/agents/<name>.toml",
+        )
+
+
+class Antigravity(Host):
+    def __init__(self):
+        super().__init__(
+            "antigravity", "Antigravity IDE/CLI", "1.5.20",
+            ("skill:native-invoke",),
+            ("four-named-agent-roles", "13-global-skills-inventory",
+             "skill:local-discovery"),
+            ("mcp:handshake", "subagent:delegation"),
+            (R14, "https://antigravity.google/docs/skills",
+             "06_QA/archive/wpb_r2_2026-11-28/WPB_R2_ANTIGRAVITY_NATIVE_SKILL_PROBE_SCOPED_2026-11-28.log"),
+            compliance_level="NATIVE",
+            skill_dirs=(".agents/skills", "~/.gemini/config/skills"),
+            subagent_format="builtin_and_define_subagent",
+        )
+
+
+class ClaudeCode(Host):
+    def __init__(self):
+        super().__init__(
+            "claude-code", "Claude Code CLI", "2.1.332", (),
+            ("skill:native-invoke", "skill:local-discovery", "worktree:native"),
+            ("mcp:handshake", "subagent:delegation"),
+            ("03_CAPABILITY_ROUTING/config/cli_registry.json",
+             "03_CAPABILITY_ROUTING/config/mcp_registry.json"),
+            compliance_level="ADAPTER_BACKED",
+            skill_dirs=(".claude/skills", ".agents/skills", "~/.claude/skills"),
+            subagent_format=".claude/agents/<name>.md",
+        )
+
+
+class OpenCode(Host):
+    def __init__(self):
+        super().__init__(
+            "opencode", "OpenCode CLI", "2.4.3", (),
+            ("skill:local-discovery",),
+            ("skill:native-invoke", "mcp:handshake", "subagent:delegation"),
+            ("03_CAPABILITY_ROUTING/config/cli_registry.json",),
+            compliance_level="ADAPTER_BACKED",
+            skill_dirs=(".agents/skills", ".opencode/skills"),
+            subagent_format=".opencode/agents/<name>.md",
+        )
+
+
+class VSCode(Host):
+    def __init__(self):
+        super().__init__(
+            "vscode", "VS Code", "1.148.0", (),
+            ("skill:local-discovery", "agents-md:useAgentsMdFile"),
+            ("skill:native-invoke", "mcp:handshake", "subagent:delegation"),
+            ("03_CAPABILITY_ROUTING/config/cli_registry.json",),
+            compliance_level="INSTRUCTION_BACKED",
+            skill_dirs=(".github/skills", ".claude/skills", ".agents/skills"),
+            subagent_format=".github/agents/<name>.agent.md",
+        )
+
+
+class Cursor(Host):
+    def __init__(self):
+        super().__init__(
+            "cursor", "Cursor", None, (),
+            ("skill:local-discovery",),
+            ("skill:native-invoke", "mcp:handshake", "subagent:delegation"),
+            ("01_ARCHITECTURE/R_WORKBENCH_HARNESS_BENCHMARK_AND_CORE_V2_PROPOSAL_2026-12-02.md",),
+            compliance_level="REFERENCE_ONLY",
+            skill_dirs=(".agents/skills", ".cursor/skills"),
+            subagent_format=".cursor/agents/<name>.md",
+        )
+
+
+class ChatGPT(Host):
+    def __init__(self):
+        super().__init__(
+            "chatgpt", "ChatGPT", None, (),
+            ("main-router-plugin", "design-plugin"),
+            ("skill:local-read", "skill:local-discovery", "skill:native-invoke",
+             "mcp:handshake", "subagent:delegation"),
+            ("00_GOVERNANCE/CEO_DECISIONS_AND_SCOPE_2026-11-27.md",
+             "https://learn.chatgpt.com/docs/build-skills"),
+            compliance_level="LEGACY_BRIDGE",
+        )
+
+
+ADAPTERS = {
+    "antigravity": Antigravity,
+    "claude-code": ClaudeCode,
+    "codex": Codex,
+    "opencode": OpenCode,
+    "vscode": VSCode,
+    "cursor": Cursor,
+    "chatgpt": ChatGPT,
+}
+
+
+def adapter(name):
+    return ADAPTERS[name]()
+
+
+def _valid_iso_date(value):
+    if not isinstance(value, str) or not _ISO_DATE_RE.fullmatch(value):
+        return False
+    try:
+        if "T" in value:
+            datetime.fromisoformat(value)
+        else:
+            date.fromisoformat(value)
+    except ValueError:
+        return False
+    return True
+
+
+def _validate_mcp_table(table):
+    version = table.get("schema_version")
+    if version not in {1, 2}:
+        raise ValueError("unsupported mcp_registry schema_version")
+    seen = set()
+    computed = {}
+    for entry in table["entries"]:
+        host = entry.get("host")
+        name = entry.get("name")
+        if not isinstance(host, str) or not host or not isinstance(name, str) or not name:
+            raise ValueError("mcp entry requires non-empty host and name")
+        key = (host.casefold(), name.casefold())
+        if key in seen:
+            raise ValueError(f"duplicate mcp identity: {host}:{name}")
+        seen.add(key)
+        enabled = entry.get("enabled")
+        if type(enabled) is not bool:
+            raise ValueError(f"mcp enabled must be boolean: {host}:{name}")
+        if entry.get("type") not in MCP_TYPES:
+            raise ValueError(f"invalid mcp transport type {entry.get('type')!r}: {host}:{name}")
+        handshake = entry.get("handshake")
+        if handshake not in MCP_HANDSHAKES:
+            raise ValueError("unexpected handshake claim in snapshot")
+        if enabled is False and handshake in {"VERIFIED", "PROTOCOL_OK"}:
+            raise ValueError(f"disabled mcp cannot claim {handshake}: {host}:{name}")
+        evidence = entry.get("evidence")
+        for text in (name, evidence):
+            if isinstance(text, str) and SENSITIVE.search(text):
+                raise ValueError("sensitive token-like text rejected in mcp inventory")
+        if version >= 2:
+            if entry.get("source") not in MCP_SOURCES:
+                raise ValueError(f"invalid mcp source: {host}:{name}")
+            if "verified_at" not in entry or "evidence" not in entry:
+                raise ValueError(f"mcp v2 entry requires verified_at and evidence keys: {host}:{name}")
+            verified_at = entry["verified_at"]
+            if verified_at is not None and not _valid_iso_date(verified_at):
+                raise ValueError(f"invalid verified_at date: {host}:{name}")
+            if evidence is not None and (not isinstance(evidence, str) or not evidence.strip()):
+                raise ValueError(f"invalid evidence string: {host}:{name}")
+            if handshake in {"PROTOCOL_OK", "VERIFIED", "FAILED"} and (not verified_at or not evidence):
+                raise ValueError(f"mcp handshake {handshake} requires verified_at and evidence: {host}:{name}")
+        bucket = computed.setdefault(host, {"configured": 0, "enabled": 0, "disabled": 0})
+        bucket["configured"] += 1
+        bucket["enabled" if enabled else "disabled"] += 1
+    if table.get("totals") != computed:
+        raise ValueError("mcp totals do not reconcile with entries")
+
+
+def _validate_plugin_table(table):
+    if table.get("schema_version") != 1:
+        raise ValueError("unsupported plugin_registry schema_version")
+    seen = set()
+    computed = {}
+    for entry in table["entries"]:
+        host = entry.get("host")
+        name = entry.get("name")
+        if not isinstance(host, str) or not host or not isinstance(name, str) or not name:
+            raise ValueError("plugin entry requires non-empty host and name")
+        key = (host.casefold(), name.casefold())
+        if key in seen:
+            raise ValueError(f"duplicate plugin identity: {host}:{name}")
+        seen.add(key)
+        enabled = entry.get("enabled")
+        if type(enabled) is not bool:
+            raise ValueError(f"plugin enabled must be boolean: {host}:{name}")
+        decls = entry.get("declarations")
+        if decls is not None and (not isinstance(decls, list) or not all(isinstance(d, str) and d for d in decls)):
+            raise ValueError(f"plugin declarations must be non-empty strings: {host}:{name}")
+        bucket = computed.setdefault(host, {"total": 0, "enabled": 0, "disabled": 0})
+        bucket["total"] += 1
+        bucket["enabled" if enabled else "disabled"] += 1
+    totals = table.get("totals")
+    if not isinstance(totals, dict) or set(totals) != set(computed):
+        raise ValueError("plugin totals hosts do not match entries")
+    for host, counts in computed.items():
+        host_totals = totals.get(host)
+        if not isinstance(host_totals, dict):
+            raise ValueError(f"plugin totals missing dict for host: {host}")
+        for k, v in counts.items():
+            if host_totals.get(k) != v:
+                raise ValueError(f"plugin totals mismatch on {host}.{k}: expected {v}, got {host_totals.get(k)}")
+
+
+def _validate_cli_table(table):
+    if table.get("schema_version") != 1:
+        raise ValueError("unsupported cli_registry schema_version")
+    seen = set()
+    for entry in table["entries"]:
+        host = entry.get("host")
+        executable = entry.get("executable")
+        if not isinstance(host, str) or not host or not isinstance(executable, str) or not executable:
+            raise ValueError("cli entry requires non-empty host and executable")
+        key = (host.casefold(), executable.casefold())
+        if key in seen:
+            raise ValueError(f"duplicate cli identity: {host}:{executable}")
+        seen.add(key)
+        status = entry.get("version_status")
+        if status not in CLI_VERSION_STATUSES:
+            raise ValueError(f"invalid cli version_status {status!r}: {host}:{executable}")
+        version = entry.get("version")
+        evidence = entry.get("evidence")
+        if status == "OBSERVED" and (not isinstance(version, str) or not version.strip()
+                                     or not isinstance(evidence, str) or not evidence.strip()):
+            raise ValueError(f"OBSERVED cli requires non-empty version and evidence: {host}:{executable}")
+        if status == "NOT_FOUND_OR_FAILED" and version is not None:
+            raise ValueError(f"NOT_FOUND_OR_FAILED cli must have null version: {host}:{executable}")
+        for text in (executable, evidence):
+            if isinstance(text, str) and SENSITIVE.search(text):
+                raise ValueError("sensitive token-like text rejected in cli inventory")
+
+
+def _load_and_validate_inventory_table(root, kind, rel_path):
+    table = read_json(root, rel_path)
+    if kind == "plugin":
+        for row in table.get("entries", []):
+            source = row.get("declarations_source")
+            if source:
+                manifest = read_json(root, source)
+                if (manifest["name"], manifest["version"]) != (row["name"], row["version"]):
+                    raise ValueError("plugin declaration source identity differs")
+                row["declarations"] = sorted(item.rsplit("/", 1)[-1] for item in manifest["skills"])
+            elif row.get("declarations_manifest"):
+                manifest = read_json(root, row["declarations_manifest"])
+                row["declarations"] = sorted(manifest["skill_ids"])
+    allowed = {
+        "plugin": {"host", "name", "version", "enabled", "installed", "declarations",
+                   "declarations_source", "declarations_manifest", "version_scope"},
+        "mcp": {"host", "name", "type", "source", "enabled", "auth_kind",
+                "handshake", "verified_at", "evidence"},
+        "cli": {"host", "executable", "version", "version_status", "evidence"},
+    }
+    if set(table) - {"schema_version", "totals", "inventory_evidence", "entry_coverage", "entries"}:
+        raise ValueError(f"unexpected snapshot record type: {kind}")
+    if any(set(row) - allowed[kind] for row in table["entries"]):
+        raise ValueError(f"unexpected or sensitive inventory field: {kind}")
+    validators = {
+        "plugin": _validate_plugin_table,
+        "mcp": _validate_mcp_table,
+        "cli": _validate_cli_table,
+    }
+    validators[kind](table)
+    return table
+
+
+def inventory(root, *, include_local=True):
+    root_path = Path(root)
+    cfg_dir = detect_layout(root_path).config_dir
+    tables = {}
+    for kind in ("plugin", "mcp", "cli"):
+        baseline = _load_and_validate_inventory_table(root, kind, f"{cfg_dir}/{kind}_registry.json")
+        local_rel = f"{cfg_dir}/{kind}_registry.local.json"
+        if include_local and (root_path / local_rel).is_file():
+            tables[kind] = _load_and_validate_inventory_table(root, kind, local_rel)
+        else:
+            tables[kind] = baseline
+    return tables

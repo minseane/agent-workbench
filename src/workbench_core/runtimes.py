@@ -1,0 +1,567 @@
+"""Bounded CLI adapters for already installed, natively authenticated runtimes."""
+from dataclasses import dataclass, field
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import stat
+import subprocess
+import threading
+
+from .layout import detect_layout, discover_repo_root
+from .models import Job
+from .paths import is_junction, within
+from .projects import confined
+
+_CORE_ROOT = discover_repo_root(__file__)
+_RUNTIME_PROFILES_REL = Path("03_CAPABILITY_ROUTING/config/runtime_profiles.json")
+_RUNTIME_PROFILES_LOCAL_REL = Path("03_CAPABILITY_ROUTING/config/runtime_profiles.local.json")
+FORBIDDEN_ALIASES = frozenset({"flash_lite", "flash", "pro"})
+_CMD_UNSAFE_CHARS = frozenset('&|<>^%!"\r\n\0')
+
+_QUOTA_ERROR_RE = re.compile(
+    r"(?i)(?:rate[- ]?limit|quota|usage\s+limit|\b429\b|too\s+many\s+requests|"
+    r"insufficient_quota|credit\s+balance|billing|subscription.*expir|limit\s+reached)"
+)
+_AUTH_ERROR_RE = re.compile(
+    r"(?i)(?:unauthori[sz]ed|\b401\b|auth.*expir|not\s+logged\s+in|login\s+required|"
+    r"re-authenticate|invalid.*token|session\s+expired|authentication\s+failed)"
+)
+_NOT_INSTALLED_RE = re.compile(
+    r"(?i)(?:not\s+found\s+on\s+trusted\s+path|does\s+not\s+exist|is\s+not\s+recognized|"
+    r"no\s+such\s+file|executable\s+not\s+found)"
+)
+
+
+def _is_windows():
+    return os.name == "nt"
+
+
+def _prepare_execution_args(executable, args):
+    """Wrap trusted Windows .cmd shims via cmd.exe /d /s /c with shell=False."""
+    if _is_windows() and Path(executable).suffix.lower() == ".cmd":
+        comspec = os.environ.get("COMSPEC", "cmd.exe")
+        for item in (comspec, executable, *args[1:]):
+            if not isinstance(item, str) or any(ch in _CMD_UNSAFE_CHARS for ch in item):
+                raise ValueError("unsafe character in Windows .cmd runtime argument")
+        inner = subprocess.list2cmdline([executable, *args[1:]])
+        return f'"{comspec}" /d /s /c "{inner}"'
+    return args
+
+
+def _validate_model_value(model, context="runtime profile"):
+    if model is None:
+        return None
+    if not isinstance(model, str) or not model.strip() or "\0" in model:
+        raise ValueError(f"invalid model in {context}")
+    if model.strip().casefold() in FORBIDDEN_ALIASES:
+        raise ValueError(f"forbidden opaque model alias {model!r} in {context}")
+    return model.strip()
+
+
+def _validate_effort_for_model(model, effort, context="runtime profile"):
+    if effort is None:
+        return None
+    if not isinstance(effort, str) or not effort.strip() or "\0" in effort:
+        raise ValueError(f"invalid effort in {context}")
+    normalized = effort.strip()
+    lowered = normalized.casefold()
+    if lowered.startswith("xhigh"):
+        raise ValueError(f"forbidden reasoning effort {effort!r} in {context} (xhigh+ prohibited)")
+    if model and "astra" in model.casefold() and lowered == "high":
+        raise ValueError(f"astra model {model!r} prohibits high effort in {context}; use 'medium'")
+    return normalized
+
+
+def validate_runtime_profiles(data):
+    if not isinstance(data, dict) or data.get("schema_version") != 1:
+        raise ValueError("runtime_profiles schema_version must be 1")
+    runtimes = data.get("runtimes")
+    if not isinstance(runtimes, dict) or not runtimes:
+        raise ValueError("runtime_profiles must define a non-empty runtimes mapping")
+    for rname, rcfg in runtimes.items():
+        if not isinstance(rname, str) or not rname.strip() or not isinstance(rcfg, dict):
+            raise ValueError(f"invalid runtime profile entry: {rname!r}")
+        for exe_key in ("executable_nt", "executable_posix"):
+            if exe_key in rcfg and rcfg[exe_key] is not None:
+                exe = rcfg[exe_key]
+                if not isinstance(exe, str) or not exe.strip() or exe.startswith("-") or "\0" in exe:
+                    raise ValueError(f"invalid {exe_key} in runtime profile {rname}")
+        if "timeout" in rcfg:
+            t = rcfg["timeout"]
+            if type(t) not in (int, float) or not 0 < t <= 600:
+                raise ValueError(f"invalid timeout in runtime profile {rname}")
+        model_val = None
+        if "model" in rcfg:
+            model_val = _validate_model_value(rcfg["model"], context=rname)
+            rcfg["model"] = model_val
+        for effort_key in ("effort", "reasoning_effort"):
+            if effort_key in rcfg and rcfg[effort_key] is not None:
+                rcfg[effort_key] = _validate_effort_for_model(
+                    model_val, rcfg[effort_key], context=rname
+                )
+    return data
+
+
+def load_runtime_profiles(root=None):
+    base_dir = Path(root) if root is not None else _CORE_ROOT
+    cfg_dir = detect_layout(base_dir).config_dir
+    profile_path = base_dir / cfg_dir / "runtime_profiles.json"
+    if not profile_path.is_file():
+        core_cfg_dir = detect_layout(_CORE_ROOT).config_dir
+        profile_path = _CORE_ROOT / core_cfg_dir / "runtime_profiles.json"
+    data = json.loads(profile_path.read_text(encoding="utf-8-sig"))
+    validate_runtime_profiles(json.loads(json.dumps(data)))
+    runtimes = {name: dict(cfg) for name, cfg in (data.get("runtimes") or {}).items()}
+    local_candidates = []
+    if (profile_path.parent / "runtime_profiles.local.json").is_file():
+        local_candidates.append(profile_path.parent / "runtime_profiles.local.json")
+    workspace_local = base_dir / cfg_dir / "runtime_profiles.local.json"
+    if workspace_local.is_file() and workspace_local not in local_candidates:
+        local_candidates.append(workspace_local)
+    for local_path in local_candidates:
+        override = json.loads(local_path.read_text(encoding="utf-8-sig"))
+        if not isinstance(override, dict) or (
+            "schema_version" in override and override.get("schema_version") != 1
+        ):
+            raise ValueError("runtime_profiles.local.json schema_version must be 1")
+        for rname, rcfg in (override.get("runtimes") or {}).items():
+            if not isinstance(rcfg, dict):
+                raise ValueError("invalid local runtime profile override")
+            merged_cfg = dict(runtimes.get(rname, {}))
+            merged_cfg.update(rcfg)
+            runtimes[rname] = merged_cfg
+    data["runtimes"] = runtimes
+    return validate_runtime_profiles(data)
+
+
+_SAFE_ENV = frozenset({
+    "PATH", "PATHEXT", "SYSTEMROOT", "WINDIR", "COMSPEC",
+    "USERPROFILE", "APPDATA", "LOCALAPPDATA", "HOMEDRIVE", "HOMEPATH", "HOME",
+    "TEMP", "TMP", "TMPDIR", "OS", "PROCESSOR_ARCHITECTURE", "PROCESSOR_IDENTIFIER",
+    "NUMBER_OF_PROCESSORS", "PROGRAMDATA", "PROGRAMFILES", "PROGRAMFILES(X86)",
+    "COMMONPROGRAMFILES", "COMMONPROGRAMFILES(X86)", "COMMONPROGRAMW6432",
+    "PUBLIC", "ALLUSERSPROFILE", "SESSIONNAME", "USERNAME", "USERDOMAIN",
+    "USERDNSDOMAIN", "LOGONSERVER", "COMPUTERNAME",
+    "LANG", "TERM", "NO_COLOR", "CI", "XDG_CONFIG_HOME", "XDG_DATA_HOME",
+    "XDG_CACHE_HOME", "XDG_STATE_HOME", "CODEX_HOME", "ANTIGRAVITY_HOME",
+    "GEMINI_CLI_HOME", "SSL_CERT_FILE", "SSL_CERT_DIR", "REQUESTS_CA_BUNDLE",
+    "CURL_CA_BUNDLE",
+})
+
+
+def _safe_runtime_environment():
+    # Allow only known non-secret OS/configuration paths. A denylist cannot
+    # reliably recognize arbitrary custom secret variable names.
+    return {
+        name: value for name, value in os.environ.items()
+        if name.upper() in _SAFE_ENV or name.upper().startswith("LC_")
+    }
+
+
+@dataclass(frozen=True)
+class RuntimeResult:
+    returncode: int
+    stdout: str = field(repr=False)
+    stderr: str = field(repr=False)
+
+
+def classify_runtime_failure(outcome):
+    """Classify runtime execution failures for deterministic fallback routing."""
+    if isinstance(outcome, TimeoutError):
+        return "TIMEOUT"
+    if isinstance(outcome, FileNotFoundError):
+        return "NOT_INSTALLED"
+    if isinstance(outcome, BaseException):
+        text = str(outcome)
+        rc = None
+    elif isinstance(outcome, RuntimeResult):
+        if outcome.returncode == 0:
+            return "AVAILABLE"
+        rc = outcome.returncode
+        text = f"{outcome.stderr}\n{outcome.stdout}"
+    else:
+        rc = None
+        text = str(outcome or "")
+
+    if _NOT_INSTALLED_RE.search(text):
+        return "NOT_INSTALLED"
+    if _QUOTA_ERROR_RE.search(text):
+        return "QUOTA_EXHAUSTED"
+    if _AUTH_ERROR_RE.search(text):
+        return "AUTH_EXPIRED"
+    if rc == 0:
+        return "AVAILABLE"
+    return "EXECUTION_ERROR"
+
+
+def resolve_qa_runtime(root=None, *, preferred_chain=("codex", "claude-code"),
+                       unavailable=None, which_fn=None, os_name=None):
+    """Resolve the highest-priority read-only-capable external QA CLI or fall back cleanly."""
+    target_os = os_name or os.name
+    finder = which_fn or shutil.which
+    profiles = load_runtime_profiles(root).get("runtimes", {})
+    blocked = {k.casefold(): v for k, v in (unavailable or {}).items()}
+    exe_key = "executable_nt" if target_os == "nt" else "executable_posix"
+
+    attempted = []
+    for name in preferred_chain:
+        cfg = profiles.get(name, {})
+        exe = cfg.get(exe_key) or name
+        if name.casefold() in blocked:
+            attempted.append({
+                "runtime": name,
+                "executable": exe,
+                "status": blocked[name.casefold()],
+            })
+            continue
+        resolved = finder(exe)
+        if resolved:
+            attempted.append({"runtime": name, "executable": resolved, "status": "AVAILABLE"})
+            return {
+                "selected": name,
+                "executable": resolved,
+                "provenance": "CROSS_MODEL",
+                "mode": "EXTERNAL_CLI",
+                "attempted": attempted,
+            }
+        attempted.append({"runtime": name, "executable": exe, "status": "NOT_INSTALLED"})
+
+    return {
+        "selected": "antigravity-blind-subagent",
+        "executable": None,
+        "provenance": "FRESH_CONTEXT_SAME_HOST",
+        "mode": "BLIND_SUBAGENT_FALLBACK",
+        "attempted": attempted,
+    }
+
+
+def _resolve_external_executable(executable, *, workspace, raw_workspace=None):
+    """Resolve an executable from trusted PATH or absolute path and keep it outside workspace."""
+    workspace = Path(workspace)
+    raw_ws = Path(os.path.normpath(str(raw_workspace or workspace)))
+    requested = Path(executable)
+    if requested.is_absolute():
+        candidate = requested
+    else:
+        if requested.name != executable:
+            raise ValueError("runtime executable must be a name or an absolute binary path")
+        candidate = None
+        for entry in os.get_exec_path():
+            directory = Path(entry)
+            if not directory.is_absolute():
+                continue
+            found = shutil.which(str(directory / executable))
+            if found:
+                candidate = Path(found)
+                break
+        if candidate is None:
+            raise ValueError("native runtime binary was not found on trusted PATH entries")
+
+    def _in_ws(p):
+        norm = Path(os.path.normpath(str(p)))
+        return any(norm == root or norm.is_relative_to(root) for root in (workspace, raw_ws))
+
+    if _in_ws(candidate):
+        raise ValueError("native runtime binary must be a regular file outside the workspace")
+
+    if _is_windows():
+        cursor = candidate
+        while True:
+            try:
+                info = cursor.lstat()
+            except FileNotFoundError:
+                raise ValueError("native runtime binary does not exist") from None
+            if (stat.S_ISLNK(info.st_mode)
+                    or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+                raise ValueError("runtime executable path contains a symlink or reparse point")
+            if cursor.parent == cursor:
+                break
+            cursor = cursor.parent
+    else:
+        try:
+            candidate.lstat()
+        except FileNotFoundError:
+            raise ValueError("native runtime binary does not exist") from None
+
+    try:
+        resolved = candidate.resolve(strict=True)
+    except FileNotFoundError:
+        raise ValueError("native runtime binary does not exist") from None
+
+    if not resolved.is_absolute() or not resolved.is_file() or _in_ws(resolved):
+        raise ValueError("native runtime binary must be a regular file outside the workspace")
+    if _is_windows():
+        if resolved.suffix.lower() not in {".exe", ".cmd"}:
+            raise ValueError("Windows runtime requires a native .exe or trusted .cmd")
+    elif not os.access(resolved, os.X_OK):
+        raise ValueError("POSIX runtime binary must be executable")
+    return str(resolved)
+
+
+class _RuntimeAdapter:
+    profile_key = ""
+    default_effort = "high"
+
+    def __init__(self, workspace, *, executable=None, timeout=None, model=None, effort=None, profile_root=None):
+        workspace = Path(workspace)
+        if not workspace.is_absolute() or not workspace.is_dir():
+            raise ValueError("expected an absolute approved workspace without symlinks or junctions")
+        if _is_windows():
+            if any(part.is_symlink() or is_junction(part) for part in (workspace, *workspace.parents)):
+                raise ValueError("expected an absolute approved workspace without symlinks or junctions")
+        else:
+            # On POSIX, OS temp/home mounts (e.g., macOS /var -> /private/var) may traverse
+            # an OS symlink above the workspace, while the workspace itself must not be a symlink.
+            if workspace.is_symlink():
+                raise ValueError("expected an absolute approved workspace without symlinks or junctions")
+        self._raw_workspace = Path(os.path.normpath(str(workspace)))
+        self.workspace = workspace.resolve(strict=True)
+        profiles = load_runtime_profiles(profile_root or self.workspace)
+        cfg = profiles.get("runtimes", {}).get(self.profile_key, {})
+        default_exe = cfg.get("executable_nt" if _is_windows() else "executable_posix") or self.default_executable
+        self.executable = os.fspath(executable) if executable is not None else default_exe
+        if not self.executable or self.executable.startswith("-") or "\0" in self.executable:
+            raise ValueError("invalid executable")
+        resolved_timeout = cfg.get("timeout", 120) if timeout is None else timeout
+        if type(resolved_timeout) not in (int, float) or not 0 < resolved_timeout <= 600:
+            raise ValueError("runtime timeout must be greater than 0 and at most 600 seconds")
+        self.timeout = resolved_timeout
+        self.model = _validate_model_value(cfg.get("model") if model is None else model, context=self.profile_key or "adapter")
+        raw_effort = effort if effort is not None else cfg.get("effort") or cfg.get("reasoning_effort") or self.default_effort
+        self.effort = _validate_effort_for_model(self.model, raw_effort, context=self.profile_key or "adapter")
+
+    def _is_path_inside_workspace(self, candidate):
+        norm = Path(os.path.normpath(str(candidate)))
+        roots = (self.workspace, self._raw_workspace)
+        return any(norm == root or norm.is_relative_to(root) for root in roots)
+
+    def _authorize(self, write, approved, *, contract=None, gate=None, workspace_rel=None):
+        if type(write) is not bool or type(approved) is not bool:
+            raise ValueError("runtime approval flags must be booleans")
+        if contract is not None:
+            if not isinstance(contract, Job) or not isinstance(workspace_rel, str):
+                raise ValueError("runtime JOB scope requires a valid Job and workspace-relative path")
+            if not contract.allows(workspace_rel, write=write, gate=gate if write else None):
+                raise ValueError("runtime working scope is outside the JOB allowlist or approval gate")
+        if write:
+            if not approved or not isinstance(contract, Job) or not gate or not workspace_rel:
+                raise ValueError("runtime writes require explicit approval, JOB scope and a gate")
+            parts = workspace_rel.replace("\\", "/").split("/")
+            if (contract.project.casefold() == "project-workbench" or len(parts) < 5
+                    or parts[0].casefold() != "10_projects"
+                    or parts[1].casefold() != contract.project.casefold()
+                    or [part.casefold() for part in parts[2:4]] != ["work", "staging"]
+                    or not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,79}", parts[4], re.I)):
+                raise ValueError("runtime write workspace must be inside this JOB project's task-specific staging directory")
+
+    def _working_directory(self, cwd):
+        path = Path(cwd)
+        if not path.is_absolute():
+            raise ValueError("runtime cwd must be absolute")
+        if path.is_symlink():
+            raise ValueError("runtime cwd must not be a symlink")
+        try:
+            rel = path.relative_to(self.workspace)
+        except ValueError:
+            try:
+                rel = Path(os.path.normpath(str(path))).relative_to(self._raw_workspace)
+            except ValueError as exc:
+                raise ValueError("runtime cwd is outside the approved workspace") from exc
+        target = self.workspace if rel == Path(".") else confined(self.workspace, rel.as_posix())
+        if not target.is_dir():
+            raise ValueError("runtime cwd must be a directory")
+        return target
+
+    def _binary(self):
+        return _resolve_external_executable(
+            self.executable,
+            workspace=self.workspace,
+            raw_workspace=self._raw_workspace,
+        )
+
+    def _run_streaming(self, exec_args, target, stdin, env, on_line):
+        proc = subprocess.Popen(
+            exec_args,
+            cwd=target,
+            shell=False,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            env=env,
+        )
+        out_chunks, err_chunks = [], []
+
+        def drain(stream_obj, channel, sink):
+            try:
+                for line in stream_obj:
+                    sink.append(line)
+                    if on_line is not None:
+                        on_line(channel, line)
+            finally:
+                stream_obj.close()
+
+        t_out = threading.Thread(target=drain, args=(proc.stdout, "stdout", out_chunks), daemon=True)
+        t_err = threading.Thread(target=drain, args=(proc.stderr, "stderr", err_chunks), daemon=True)
+        t_out.start()
+        t_err.start()
+        try:
+            if stdin:
+                try:
+                    proc.stdin.write(stdin)
+                except (BrokenPipeError, OSError):
+                    pass
+            try:
+                proc.stdin.close()
+            except (BrokenPipeError, OSError):
+                pass
+            proc.wait(timeout=self.timeout)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
+            t_out.join(timeout=2)
+            t_err.join(timeout=2)
+            raise TimeoutError("native runtime exceeded the configured timeout") from None
+        t_out.join()
+        t_err.join()
+        return RuntimeResult(proc.returncode, "".join(out_chunks), "".join(err_chunks))
+
+    def run(self, prompt, *, cwd, write=False, approved=False, contract=None, gate=None,
+            workspace_rel=None, write_guard=None, stream=False, on_line=None):
+        if not isinstance(contract, Job) or not isinstance(workspace_rel, str) or not workspace_rel:
+            raise ValueError("every runtime invocation requires an explicit JOB and workspace scope")
+        command = self.build_command(write=write, approved=approved, contract=contract,
+                                     gate=gate, workspace_rel=workspace_rel)
+        if not contract.allows(workspace_rel):
+            raise ValueError("runtime read scope is outside the JOB allowlist")
+        target = self._working_directory(cwd)
+        if contract is not None:
+            actual_rel = target.relative_to(self.workspace).as_posix()
+            if not within(actual_rel, [workspace_rel]):
+                raise ValueError("runtime cwd is outside the JOB-declared workspace scope")
+            parts = workspace_rel.replace("\\", "/").split("/")
+            if (parts[0].casefold() == "10_projects"
+                    and (len(parts) < 2 or contract.project.casefold() == "project-workbench"
+                         or parts[1].casefold() != contract.project.casefold())):
+                raise ValueError("runtime workspace branch does not match the JOB project")
+            if not contract.allows(actual_rel, write=write, gate=gate if write else None):
+                raise ValueError("runtime cwd is outside the JOB read/write allowlist")
+        if not isinstance(prompt, str) or not prompt.strip() or "\0" in prompt:
+            raise ValueError("expected a non-empty text prompt")
+        command[0] = self._binary()
+        args, stdin = self._prompt(command, prompt)
+        exec_args = _prepare_execution_args(args[0], args)
+        env = _safe_runtime_environment()
+
+        def execute():
+            if stream or on_line is not None:
+                return self._run_streaming(exec_args, target, stdin, env, on_line)
+            try:
+                completed = subprocess.run(exec_args, cwd=target, shell=False, input=stdin,
+                                           timeout=self.timeout, capture_output=True, check=False,
+                                           encoding="utf-8", errors="replace", env=env)
+                return RuntimeResult(completed.returncode, completed.stdout, completed.stderr)
+            except subprocess.TimeoutExpired:
+                raise TimeoutError("native runtime exceeded the configured timeout") from None
+
+        if write:
+            from .orchestration import TaskStoreWriterGuard
+            if not isinstance(write_guard, TaskStoreWriterGuard):
+                raise ValueError("runtime writes require the exact TaskStore.writer() guard")
+            parts = workspace_rel.replace("\\", "/").split("/")
+            guard_store = write_guard.store
+            if (guard_store.project_id.casefold() != contract.project.casefold()
+                    or os.path.normcase(str(guard_store.factory.root)) != os.path.normcase(str(self.workspace))
+                    or write_guard.work_id.casefold() != parts[4].casefold()):
+                raise ValueError("TaskStore writer guard project, root or task does not match the runtime JOB scope")
+            with write_guard as lease_paths:
+                branch_scope = "/".join(parts[2:]) if parts[0].casefold() == "10_projects" else workspace_rel
+                if (not isinstance(lease_paths, (tuple, list)) or not lease_paths
+                        or not all(within(path, [branch_scope]) for path in lease_paths)):
+                    raise ValueError("every TaskStore writer lease path must stay inside the runtime workspace")
+                return execute()
+        if write_guard is not None:
+            raise ValueError("read-only runtime calls must not carry a writer guard")
+        return execute()
+
+
+class CodexCLIAdapter(_RuntimeAdapter):
+    profile_key = "codex"
+    default_executable = "codex.cmd" if os.name == "nt" else "codex"
+
+    def build_command(self, *, write=False, approved=False, contract=None, gate=None, workspace_rel=None):
+        self._authorize(write, approved, contract=contract, gate=gate, workspace_rel=workspace_rel)
+        model_args = ["--model", self.model] if self.model else []
+        effort_args = ["-c", f"model_reasoning_effort={self.effort}"] if self.effort else []
+        return [self.executable, "exec", "--skip-git-repo-check", "--sandbox",
+                "workspace-write" if write else "read-only",
+                *model_args, *effort_args, "-"]
+
+    def _prompt(self, command, prompt):
+        return command, prompt
+
+
+class AntigravityCLIAdapter(_RuntimeAdapter):
+    profile_key = "antigravity"
+    default_executable = "agy.exe" if os.name == "nt" else "agy"
+
+    def build_command(self, *, write=False, approved=False, contract=None, gate=None, workspace_rel=None):
+        self._authorize(write, approved, contract=contract, gate=gate, workspace_rel=workspace_rel)
+        model_args = ["--model", self.model] if self.model else []
+        effort_args = ["--effort", self.effort] if self.effort else []
+        return [self.executable, "--sandbox", "--mode", "accept-edits" if write else "plan",
+                *model_args, *effort_args, "--print"]
+
+    def _prompt(self, command, prompt):
+        # Keep the first argument non-option-like and avoid Windows CreateProcess
+        # command-line limits; Codex receives its prompt through stdin instead.
+        bounded = "Task request:\\n" + prompt
+        if len(bounded.encode("utf-16-le")) // 2 > 20_000:
+            raise ValueError("Antigravity prompt exceeds the safe Windows command-line budget")
+        return [*command, bounded], ""
+
+
+class ClaudeCodeCLIAdapter(_RuntimeAdapter):
+    """Bounded adapter for non-interactive Claude Code CLI (claude --print)."""
+
+    profile_key = "claude-code"
+    default_executable = "claude.cmd" if os.name == "nt" else "claude"
+    default_effort = None
+
+    def build_command(self, *, write=False, approved=False, contract=None, gate=None, workspace_rel=None):
+        self._authorize(write, approved, contract=contract, gate=gate, workspace_rel=workspace_rel)
+        model_args = ["--model", self.model] if self.model else []
+        effort_args = ["--effort", self.effort] if self.effort else []
+        return [
+            self.executable, "--print", "--permission-mode",
+            "acceptEdits" if write else "plan",
+            "--no-session-persistence",
+            *model_args, *effort_args,
+        ]
+
+    def _prompt(self, command, prompt):
+        return command, prompt
+
+
+class OpenCodeCLIAdapter(_RuntimeAdapter):
+    """Bounded adapter for non-interactive OpenCode CLI (opencode run --archived)."""
+
+    profile_key = "opencode"
+    default_executable = "opencode.cmd" if os.name == "nt" else "opencode"
+    default_effort = None
+
+    def build_command(self, *, write=False, approved=False, contract=None, gate=None, workspace_rel=None):
+        self._authorize(write, approved, contract=contract, gate=gate, workspace_rel=workspace_rel)
+        if not write:
+            raise ValueError(
+                "OpenCodeCLIAdapter cannot enforce read-only sandbox via CLI flags; use codex or claude-code for read-only runs"
+            )
+        model_args = ["--model", self.model] if self.model else []
+        return [self.executable, "run", "--archived", *model_args]
+
+    def _prompt(self, command, prompt):
+        return command, prompt

@@ -1,0 +1,2482 @@
+{
+  "candidates": [],
+  "canonical": [
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "Full-stack diagnostic for agent and LLM applications. Audits the 12-layer agent stack for wrapper regression, memory pollution, tool discipline failures, hidden repair loops, and rendering corruption. Produces severity-ranked findings with code-first fixes. Essential for developers building agent applications, autonomous loops, or any LLM-powered feature. Use when an agent or LLM feature misbehaves and the failing layer is unknown, or before shipping an agent stack.",
+      "id": "agent-architecture-audit",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools"
+      ],
+      "key": "agent-architecture-audit",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": {
+        "origin": "oh-my-agent-check"
+      },
+      "name": "agent-architecture-audit",
+      "partition": "third-party",
+      "path": "skills/third-party/everything-claude-code/agent-architecture-audit/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "64f57e232c3533877403703bc95b3c75df9de23f657899a306f13c703009ff57",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "everything-claude-code"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "Design and optimize AI agent action spaces, tool definitions, and observation formatting for higher completion rates. Use when defining or revising an agent's tool set, action space, or observation format.",
+      "id": "agent-harness-construction",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools"
+      ],
+      "key": "agent-harness-construction",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": {
+        "origin": "ECC"
+      },
+      "name": "agent-harness-construction",
+      "partition": "third-party",
+      "path": "skills/third-party/everything-claude-code/agent-harness-construction/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "6d79c5a080cc6ed4cc11782da08a875e208da3b13eb43d9e7574bf4879ce5541",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "everything-claude-code"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "Regression testing strategies for AI-assisted development. Sandbox-mode API testing without database dependencies, automated bug-check workflows, and patterns to catch AI blind spots where the same model writes and reviews code. Use when adding regression coverage to AI-assisted code, or when the same model both wrote and reviewed a change.",
+      "id": "ai-regression-testing",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools"
+      ],
+      "key": "ai-regression-testing",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": {
+        "origin": "ECC"
+      },
+      "name": "ai-regression-testing",
+      "partition": "third-party",
+      "path": "skills/third-party/everything-claude-code/ai-regression-testing/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "4b3821713abe41a484bf514b9f848527ca11a1a06eb37658950b4448cdcc9de3",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "everything-claude-code"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "Transform Claude Code into a fully autonomous agent system with persistent memory, scheduled operations, computer use, and task queuing. Replaces standalone agent frameworks (Hermes, AutoGPT) by leveraging Claude Code's native crons, dispatch, MCP tools, and memory. Use when the user wants continuous autonomous operation, scheduled tasks, or a self-directing agent loop.",
+      "id": "autonomous-agent-harness",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools"
+      ],
+      "key": "autonomous-agent-harness",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": {
+        "origin": "ECC"
+      },
+      "name": "autonomous-agent-harness",
+      "partition": "third-party",
+      "path": "skills/third-party/everything-claude-code/autonomous-agent-harness/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "74afde3fa6e8423bdbf43f53b24c7b4a8b441648a1ad8f23953dc6eba3378409",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "everything-claude-code"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "You MUST use this before any creative work - creating features, building components, adding functionality, modifying behavior, or planning anything new, in software or out of it (a talk, a business, a renovation).",
+      "id": "brainstorming",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools",
+        "missing:metadata"
+      ],
+      "key": "brainstorming",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": null,
+      "name": "brainstorming",
+      "partition": "third-party",
+      "path": "skills/third-party/obra-superpowers/brainstorming/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "79802941e7d0a8ddc703b5d8187348f80f0c3b21ed8b7a8e6ab99eabadd12729",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "obra-superpowers"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "Perform evidence-backed impact analysis before changing code, data, interfaces, or governance documents, then compare the planned impact with the actual diff after implementation. Covers call paths, data and schema, API contracts, tests, documentation, ADRs, deployment, migration, and rollback. Use for cross-module or high-risk changes, database migrations, authentication, public interfaces, blast-radius questions, pre-change checks, and post-implementation alignment.",
+      "id": "change-impact",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools",
+        "missing:metadata"
+      ],
+      "key": "change-impact",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": null,
+      "name": "change-impact",
+      "partition": "third-party",
+      "path": "skills/third-party/everything-claude-code/change-impact/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "050ff356f743abc485686db2939263bc69875da484168685404c3f7259900cba",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "everything-claude-code"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "Review the changes since a fixed point (commit, branch, tag, or merge-base) along two axes: Standards (does the code follow this repo's documented coding standards?) and Spec (does the code match what the originating issue/spec asked for?). Runs both reviews in parallel sub-agents and reports them side by side. Use when the user wants to review a branch, a PR, work-in-progress changes, or asks to \"review since X\".",
+      "id": "code-review",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools",
+        "missing:metadata"
+      ],
+      "key": "code-review",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": null,
+      "name": "code-review",
+      "partition": "third-party",
+      "path": "skills/third-party/mattpocock-skills/code-review/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "9c921a8d88138a41401d8897ca1bb852088ab1b7b605cdd04edc13e3e8aab6dd",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "mattpocock-skills"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "Shared vocabulary for designing deep modules. Use when the user wants to design or improve a module's interface, find deepening opportunities, decide where a seam goes, make code more testable or AI-navigable, or when another skill needs the deep-module vocabulary.",
+      "id": "codebase-design",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools",
+        "missing:metadata"
+      ],
+      "key": "codebase-design",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": null,
+      "name": "codebase-design",
+      "partition": "third-party",
+      "path": "skills/third-party/mattpocock-skills/codebase-design/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "2c20617f87ec8af6a434859f381b2f061a69b530444e74eb39e78bb016a6d1e2",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "mattpocock-skills"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "This skill should be used when deciding, for a specific model and workload, whether the harness or the model should control compaction, and when qualifying or calibrating that choice with measurements: context-budget sweeps that compare harness-driven and model-driven compaction on one harness, the context-pressure regime where delegation pays, a per-model compaction behavior profile (interface uptake, compression factor per call, reopen rate of archived content, context fill at first compaction, response to pressure warnings), context anxiety and timing-instruction calibration, reversible collapse-and-archive interfaces, and re-qualification after a model or prompt change. Route the editable-file protocol, harness invariants, and edit-position cache cost of self-editing agents to self-managed-context, summary content to context-compression, harness thresholds and cache layout to context-optimization, and general evaluation design to evaluation.",
+      "id": "compaction-control-profiling",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools",
+        "missing:metadata"
+      ],
+      "key": "compaction-control-profiling",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": null,
+      "name": "compaction-control-profiling",
+      "partition": "third-party",
+      "path": "skills/third-party/context-engineering-skills/compaction-control-profiling/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "8e85f608fdd731ce8b1e18a2868a8a879a9df0123251e8931a08797a1931efb2",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "context-engineering-skills"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "Routes live context checks to the native Codex or Claude Code meter without scanning files, and performs a bounded static component audit only when explicitly requested. Use for context-budget requests about remaining capacity or installed context overhead.",
+      "id": "context-budget",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools"
+      ],
+      "key": "context-budget",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": {
+        "origin": "ECC"
+      },
+      "name": "context-budget",
+      "partition": "third-party",
+      "path": "skills/third-party/everything-claude-code/context-budget/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "ca3aecc4025c1f6bba69f0052b6f8ff7b3b784ada64bff86eb63092494e52569",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "everything-claude-code"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "This skill should be used when long-running agent sessions need context compression, structured summarization, compaction, token-per-task optimization, or durable handoff summaries that preserve decisions, files, risks, and next actions.",
+      "id": "context-compression",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools",
+        "missing:metadata"
+      ],
+      "key": "context-compression",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": null,
+      "name": "context-compression",
+      "partition": "third-party",
+      "path": "skills/third-party/context-engineering-skills/context-compression/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "0af9be7b7f837997ab127fcecf1c8a62f1ae0116e0028e04f2b5b7ec72e84f15",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "context-engineering-skills"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "This skill should be used for diagnosing and mitigating context degradation: lost-in-middle failures, context poisoning, context clash, context confusion, attention-pattern issues, and agent performance degradation caused by accumulated or conflicting context.",
+      "id": "context-degradation",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools",
+        "missing:metadata"
+      ],
+      "key": "context-degradation",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": null,
+      "name": "context-degradation",
+      "partition": "third-party",
+      "path": "skills/third-party/context-engineering-skills/context-degradation/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "4e1896f641ddc99cc9cb14322606c6133b9fd520c84d3af0541e64f553c7f928",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "context-engineering-skills"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "This skill should be used to explain or reason about the foundational concepts of context engineering: what context is, the anatomy of a context window, how attention mechanics work, the U-shaped attention curve, why context quality matters more than quantity, and the mental models needed to interpret every other context-engineering decision. Use this for conceptual explanation, onboarding, and background reading. Route operational work to the specialized skills: debugging attention failures goes to context-degradation, token-efficiency work goes to context-optimization, conversation summarization goes to context-compression, and project-shape decisions go to project-development.",
+      "id": "context-fundamentals",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools",
+        "missing:metadata"
+      ],
+      "key": "context-fundamentals",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": null,
+      "name": "context-fundamentals",
+      "partition": "third-party",
+      "path": "skills/third-party/context-engineering-skills/context-fundamentals/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "03b56e1c40edc6314b1f204498c3ba40163a32e63bdbceaeba93513ccddcaba6",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "context-engineering-skills"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "This skill should be used for improving context efficiency: context budgeting, observation masking, prefix or KV-cache strategy, partitioning, token-cost reduction, retrieval scoping, and extending effective context capacity without lowering answer quality.",
+      "id": "context-optimization",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools",
+        "missing:metadata"
+      ],
+      "key": "context-optimization",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": null,
+      "name": "context-optimization",
+      "partition": "third-party",
+      "path": "skills/third-party/context-engineering-skills/context-optimization/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "f89cb27df4f6f517ff915c0489975eae79a26ca8649febda495b2be62d383341",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "context-engineering-skills"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "Produce cited research reports from multiple web sources using firecrawl and exa MCP tools — plan sub-questions, search and deep-read sources, then synthesize findings with inline citations and confidence levels. Use when the user asks to research a topic in depth, run a deep dive or investigation, or do competitive analysis, technology evaluation, market sizing, or due diligence on a company.",
+      "id": "deep-research",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools"
+      ],
+      "key": "deep-research",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": {
+        "origin": "ECC"
+      },
+      "name": "deep-research",
+      "partition": "third-party",
+      "path": "skills/third-party/everything-claude-code/deep-research/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "ca02a97ff8cd794c55a1313ab423a6a165fdf2ce59059a73e08f7cfd957b5319",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "everything-claude-code"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "Diagnosis loop for hard bugs and performance regressions. Use when the user says \"diagnose\"/\"debug this\", or reports something broken/throwing/failing/slow.",
+      "id": "diagnosing-bugs",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools",
+        "missing:metadata"
+      ],
+      "key": "diagnosing-bugs",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": null,
+      "name": "diagnosing-bugs",
+      "partition": "third-party",
+      "path": "skills/third-party/mattpocock-skills/diagnosing-bugs/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "849198df88cdb65fd0d97236604c1fca7ff2f22d2f705f9724a800d0266b118d",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "mattpocock-skills"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "Use when facing 2+ independent tasks that can be worked on without shared state or sequential dependencies",
+      "id": "dispatching-parallel-agents",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools",
+        "missing:metadata"
+      ],
+      "key": "dispatching-parallel-agents",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": null,
+      "name": "dispatching-parallel-agents",
+      "partition": "third-party",
+      "path": "skills/third-party/obra-superpowers/dispatching-parallel-agents/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "1968923066f3b707eb01d1992cdf4c42284c3855f70253b9cd5000ff45fca13c",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "obra-superpowers"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "Route broad documentation-governance requests to existing ECC skills and run an opt-in, read-only audit of mapped documentation roles, links, ADR indexes, and evidence references. Use when a user asks for documentation governance, project-knowledge organization, documentation integrity, or a deterministic docs audit without naming a narrower skill.",
+      "id": "docs-governance",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools"
+      ],
+      "key": "docs-governance",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": {
+        "origin": "ECC"
+      },
+      "name": "docs-governance",
+      "partition": "third-party",
+      "path": "skills/third-party/everything-claude-code/docs-governance/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "46f1a9fb999db9dfb8eb952b495b1a83723afaadb0ee8e43b98f813bc5ba5ab0",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "everything-claude-code"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "Run a read-only documentation drift audit for a feature, PR, branch, release, API, configuration change, workflow, CLI, package, or repository area. Use when the user asks whether docs are stale, missing, inconsistent with code, or need updates after code changes. Checks README files, setup guides, API docs, env docs, changelogs, examples, comments, generated docs, and user-facing instructions. This is not a general code review; it compares what the docs claim against what the code does.",
+      "id": "docs-sync-audit",
+      "issues": [
+        "missing:compatibility",
+        "missing:allowed-tools",
+        "missing:metadata"
+      ],
+      "key": "docs-sync-audit",
+      "license": "MIT",
+      "lifecycle_tier": "ACTIVE",
+      "metadata": null,
+      "name": "docs-sync-audit",
+      "partition": "third-party",
+      "path": "skills/third-party/awesome-copilot/docs-sync-audit/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "bd3208905ec2a7da2948eac7b76975aaec52f14de9ba4f738ef9ba7c3585e527",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "awesome-copilot"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "Diátaxis Documentation Expert. An expert technical writer specializing in creating high-quality software documentation, guided by the principles and structure of the Diátaxis technical documentation authoring framework.",
+      "id": "documentation-writer",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools",
+        "missing:metadata"
+      ],
+      "key": "documentation-writer",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": null,
+      "name": "documentation-writer",
+      "partition": "third-party",
+      "path": "skills/third-party/awesome-copilot/documentation-writer/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "88860e4d81fc3ab04b8a35b36593556f93a737aca980626f2435aa4597daf6e3",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "awesome-copilot"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "Build and sharpen a project's domain model. Use when discussing codebase terminology, writing or editing a GLOSSARY.md, or recording or editing an ADR.",
+      "id": "domain-modeling",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools",
+        "missing:metadata"
+      ],
+      "key": "domain-modeling",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": null,
+      "name": "domain-modeling",
+      "partition": "third-party",
+      "path": "skills/third-party/mattpocock-skills/domain-modeling/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "7b925d7b1e341a2eeae33ad68a8a8c0ab889a38ddd22a7598e4c240e5a7556a3",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "mattpocock-skills"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "Eval-driven development (EDD) framework for AI coding sessions — define capability and regression evals before coding, grade with code-based, model-based, rule, or human graders, and track pass@k and pass^k reliability. Use when defining pass/fail criteria for agent tasks, measuring agent reliability, building regression suites for prompt or agent changes, or benchmarking across model versions.",
+      "id": "eval-harness",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools"
+      ],
+      "key": "eval-harness",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": {
+        "origin": "ECC"
+      },
+      "name": "eval-harness",
+      "partition": "third-party",
+      "path": "skills/third-party/everything-claude-code/eval-harness/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "3a5339a5a80099a5c9d55da9b6c8e05a690f5befc6f78d779c75dd79d818ca07",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "everything-claude-code"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "conflicts_with": [
+        "plan-orchestrate",
+        "implement-spec"
+      ],
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "Use when executing an implementation plan in the current session as the implementer yourself — your human partner chose inline execution, or no subagent tool is available",
+      "id": "executing-plans",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools",
+        "missing:metadata"
+      ],
+      "key": "executing-plans",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": null,
+      "name": "executing-plans",
+      "partition": "third-party",
+      "path": "skills/third-party/obra-superpowers/executing-plans/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": "config/routing_rules.json",
+      "sha256": "a35717470c20132ddef1e4093abb12c8d22ff8b29836f2fc0a75b989d3706b8a",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "obra-superpowers"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "This skill should be used when agent work needs file-backed context: durable scratchpads, tool-output offloading, just-in-time discovery, cross-agent handoff files, filesystem memory, or cleanup policies for context stored outside the prompt.",
+      "id": "filesystem-context",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools",
+        "missing:metadata"
+      ],
+      "key": "filesystem-context",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": null,
+      "name": "filesystem-context",
+      "partition": "third-party",
+      "path": "skills/third-party/context-engineering-skills/filesystem-context/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "91cd7f071e38dbeee15dbebd9dd549c9116affae939702f05409ed1952355f50",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "context-engineering-skills"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "Use when implementation is complete, all tests pass, and you need to decide how to integrate the work",
+      "id": "finishing-a-development-branch",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools",
+        "missing:metadata"
+      ],
+      "key": "finishing-a-development-branch",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": null,
+      "name": "finishing-a-development-branch",
+      "partition": "third-party",
+      "path": "skills/third-party/obra-superpowers/finishing-a-development-branch/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "daf70c347e788917e2f9522470936dc13712bf73ffecdc58036cf97f3bad2ff1",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "obra-superpowers"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "Git workflow patterns including branching strategies, commit conventions, keeping history clean and readable, tidying local commits before merging, merge vs rebase, conflict resolution, and collaborative development best practices for teams of all sizes. Use when choosing a branching strategy, writing commit conventions, cleaning up history before a pull request, deciding merge versus rebase, or resolving conflicts.",
+      "id": "git-workflow",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools"
+      ],
+      "key": "git-workflow",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": {
+        "origin": "ECC"
+      },
+      "name": "git-workflow",
+      "partition": "third-party",
+      "path": "skills/third-party/everything-claude-code/git-workflow/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "116e6a80c995a84ac20243b503d16da238910af4e5285095315030b4c3756cd4",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "everything-claude-code"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "GitHub repository operations, automation, and management. Issue triage, PR management, CI/CD operations, release management, and security monitoring using the gh CLI. Use when the user wants to manage GitHub issues, PRs, CI status, releases, contributors, stale items, or any GitHub operational task beyond simple git commands.",
+      "id": "github-ops",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools"
+      ],
+      "key": "github-ops",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": {
+        "origin": "ECC"
+      },
+      "name": "github-ops",
+      "partition": "third-party",
+      "path": "skills/third-party/everything-claude-code/github-ops/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "281e19fbf138c8d7ac7379864825721aa6f6efcf4008e976a6ea34b3c96e2b54",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "everything-claude-code"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "A relentless interview to sharpen a plan or design.",
+      "id": "grill-me",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools",
+        "missing:metadata"
+      ],
+      "key": "grill-me",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": null,
+      "name": "grill-me",
+      "partition": "third-party",
+      "path": "skills/third-party/mattpocock-skills/grill-me/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "caaf8b8de1684f96e26b28f3c29189db5c89cce4b73e1c93d86164f66ef88637",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "mattpocock-skills"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "Grill the user relentlessly about a plan, decision, or idea. Use when the user wants to stress-test their thinking, or uses any 'grill' trigger phrases.",
+      "id": "grilling",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools",
+        "missing:metadata"
+      ],
+      "key": "grilling",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": null,
+      "name": "grilling",
+      "partition": "third-party",
+      "path": "skills/third-party/mattpocock-skills/grilling/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "a146842ed93ca43d833550fa9adf02e58cb63c83fea9d4b4522995b82242d4e2",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "mattpocock-skills"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "Compact the current conversation into a handoff document for another agent to pick up.",
+      "id": "handoff",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools",
+        "missing:metadata"
+      ],
+      "key": "handoff",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": null,
+      "name": "handoff",
+      "partition": "third-party",
+      "path": "skills/third-party/mattpocock-skills/handoff/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "4cbb043950dad2ffd3662ff1a5a0b51ae676004b5cae10e3787e8ee7a4ee69d3",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "mattpocock-skills"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "This skill should be used when designing autonomous agent harnesses: research loops, evaluation scaffolds, locked and editable surfaces, durable logs, novelty gates, pruning, rollback, PR preparation, and human approval boundaries.",
+      "id": "harness-engineering",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools",
+        "missing:metadata"
+      ],
+      "key": "harness-engineering",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": null,
+      "name": "harness-engineering",
+      "partition": "third-party",
+      "path": "skills/third-party/context-engineering-skills/harness-engineering/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "dde3d8f46d4d09dbab41358baa3e8310d7fdfcd2fbefa127153ac4f6b5ef7b16",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "context-engineering-skills"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "conflicts_with": [
+        "executing-plans",
+        "plan-orchestrate"
+      ],
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "Implement the result of /to-spec and /to-tickets in code.",
+      "id": "implement-spec",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools",
+        "missing:metadata"
+      ],
+      "key": "implement-spec",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": null,
+      "name": "implement-spec",
+      "partition": "third-party",
+      "path": "skills/third-party/mattpocock-skills/implement-spec/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": "config/routing_rules.json",
+      "sha256": "1993a473cec40ac85d081c112cdffdc63ec3267c2e412055ad09e013a2f623d1",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "mattpocock-skills"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "Pattern for progressively refining context retrieval to solve the subagent context problem. Use when a subagent lacks the context it needs and retrieval must be refined across passes.",
+      "id": "iterative-retrieval",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools"
+      ],
+      "key": "iterative-retrieval",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": {
+        "origin": "ECC"
+      },
+      "name": "iterative-retrieval",
+      "partition": "third-party",
+      "path": "skills/third-party/everything-claude-code/iterative-retrieval/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "81215cd5f7108137b84e0aa72d553630e19782035e5d96890beaa270fc2489c9",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "everything-claude-code"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "Keep a long-lived project's documentation from rotting by assigning existing project docs clear constitution, map, status, and history roles, then wiring the active agent harness to those canonical sources. Use in the maintain phase when docs drift from code, agents lose context between sessions, or intentional removals keep being recreated. Prefer adopting the repository's current docs structure over creating new root files. 中文触发：文档治理、活文档、项目状态追踪、防文档漂移、项目地图、健康仪表盘、删除区、长期项目治理",
+      "id": "living-docs-governance",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools"
+      ],
+      "key": "living-docs-governance",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": {
+        "origin": "ECC"
+      },
+      "name": "living-docs-governance",
+      "partition": "third-party",
+      "path": "skills/third-party/everything-claude-code/living-docs-governance/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "fc5c19666eee0c4949e429fe012c81c47f932da4e736aa7d70463a3a3f7d632b",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "everything-claude-code"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "Guide for creating high-quality MCP (Model Context Protocol) servers that enable LLMs to interact with external services through well-designed tools. Use when building MCP servers to integrate external APIs or services, whether in Python (FastMCP) or Node/TypeScript (MCP SDK).",
+      "id": "mcp-builder",
+      "issues": [
+        "missing:compatibility",
+        "missing:allowed-tools",
+        "missing:metadata"
+      ],
+      "key": "mcp-builder",
+      "license": "Complete terms in LICENSE.txt",
+      "lifecycle_tier": "ACTIVE",
+      "metadata": null,
+      "name": "mcp-builder",
+      "partition": "third-party",
+      "path": "skills/third-party/anthropic-skills/mcp-builder/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "31e21937c2ea4b48d29e0540bdfd0eb1b71a4e9459a74b13d095ab0fc7a9b4cc",
+      "source": {
+        "license": "Apache-2.0",
+        "license_file": "LICENSE.txt",
+        "type": "third-party",
+        "upstream": "anthropic-skills"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "Govern cross-module regression in large repositories with a REGRESSION.md ledger that records each module's downstream consumers and executable acceptance command. After a change, run the changed module and every affected downstream command, and use observed exit codes as regression evidence under the project's delivery policy. Use for module regression, regression ledgers, impact audits, downstream verification, and changes where modifying A may break B.",
+      "id": "module-regression",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools"
+      ],
+      "key": "module-regression",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": {
+        "origin": "ECC"
+      },
+      "name": "module-regression",
+      "partition": "third-party",
+      "path": "skills/third-party/everything-claude-code/module-regression/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "64c5d50329dce8aff649829bd044ada023989489c8570049e86bc107d657d209",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "everything-claude-code"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "This skill should be used when designing multi-agent systems that need context isolation, supervisor or swarm coordination, explicit handoffs, parallel execution, or a decision on whether multiple agents are justified.",
+      "id": "multi-agent-patterns",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools",
+        "missing:metadata"
+      ],
+      "key": "multi-agent-patterns",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": null,
+      "name": "multi-agent-patterns",
+      "partition": "third-party",
+      "path": "skills/third-party/context-engineering-skills/multi-agent-patterns/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "786ff9345eb49f1d8e1bc5183e437a6d882f15b50bdb2ce0055a9d54390a3ce2",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "context-engineering-skills"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "conflicts_with": [
+        "writing-plans",
+        "to-spec"
+      ],
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "Open plans and HTML artifacts in a local browser canvas where the human annotates elements, chats, and approves or requests changes without leaving the page. Use when presenting a plan for review, or when feedback like \"move this, change that\" is easier pointed at than typed.",
+      "id": "plan-canvas",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools"
+      ],
+      "key": "plan-canvas",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": {
+        "origin": "ECC",
+        "version": "1.0.0"
+      },
+      "name": "plan-canvas",
+      "partition": "third-party",
+      "path": "skills/third-party/everything-claude-code/plan-canvas/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": "config/routing_rules.json",
+      "sha256": "0ee9356f9305eb8ceec671753700a0a7a438c76dca9983ed87c66be0b5681b64",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "everything-claude-code"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "conflicts_with": [
+        "executing-plans",
+        "implement-spec"
+      ],
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "Read a plan document, decompose it into steps, classify each step, and emit the ready-to-paste ECC slash command for that step, carrying the step identifier and scope in the command's own documented argument form. Generative only — never invokes commands itself and never claims to control what a command runs internally. Steps whose command cannot carry plan scope fail closed instead of being emitted. Use when the user has a multi-step plan and wants the right command for each step without picking it by hand.",
+      "id": "plan-orchestrate",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools"
+      ],
+      "key": "plan-orchestrate",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": {
+        "origin": "ECC"
+      },
+      "name": "plan-orchestrate",
+      "partition": "third-party",
+      "path": "skills/third-party/everything-claude-code/plan-orchestrate/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": "config/routing_rules.json",
+      "sha256": "df127a46f7b5db2608f00da04d0cdfe5ed4a075ecc7e2876189e1de26c99d4fe",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "everything-claude-code"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": "Cross-platform. The bundled scanner needs Python 3.9+ and no third-party packages. Everything else is language-agnostic guidance; worked examples are TypeScript, Python, Go, Rust and SQL.",
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "Mistake-proof code so misuse cannot be expressed, rather than warning against it. Use when designing an interface, schema, or state machine and the user wants it hard to get wrong (\"make invalid states unrepresentable\", \"so callers cannot screw it up\", \"type-safe API\", \"pit of success\"); when auditing existing code for footguns (\"what could bite us here\", \"what is easy to misuse\", \"poka-yoke this repo\", \"review this diff for ways to get it wrong\"); or when a bug has recurred and the fix must close the class rather than the case (\"make sure this never happens again\", \"this is the third time\"). Especially for money, auth, permissions, deletion, migrations, and pipelines where failure is silent. Classifies every finding by what happens when the mistake occurs and how the device notices, which is what keeps it from collapsing into generic code review.",
+      "id": "poka-yoke",
+      "issues": [
+        "missing:allowed-tools"
+      ],
+      "key": "poka-yoke",
+      "license": "MIT",
+      "lifecycle_tier": "ACTIVE",
+      "metadata": {
+        "source": "https://github.com/rainmanjam/poka-yoke",
+        "version": "1.0"
+      },
+      "name": "poka-yoke",
+      "partition": "third-party",
+      "path": "skills/third-party/poka-yoke/poka-yoke/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "fac4308b0fc01423005a97b097c8ac6203fb19e7c0711db565adf7ae86e32dd0",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "poka-yoke"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "This skill should be used for project-level decisions about LLM-powered systems: whether an LLM is the right primitive for the task at hand, the shape of a multi-stage batch or agent pipeline, token and cost estimation, choosing between single-agent and multi-agent at the project level, structured output design for downstream parsing, and structuring agent-assisted iteration. Use this when the unit of work is a whole project or a multi-stage pipeline. Route individual tool design to tool-design and individual skill-loading or context-budget tactics to context-optimization.",
+      "id": "project-development",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools",
+        "missing:metadata"
+      ],
+      "key": "project-development",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": null,
+      "name": "project-development",
+      "partition": "third-party",
+      "path": "skills/third-party/context-engineering-skills/project-development/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "acfeda3048cf6213be2d0c4699c1884914a1a044ca2707094483ca6423d17a11",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "context-engineering-skills"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "Pythonic idioms, PEP 8 standards, type hints, and best practices for building robust, efficient, and maintainable Python applications. Use when writing or reviewing Python code and idiomatic structure, typing, or PEP 8 is in question.",
+      "id": "python-patterns",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools"
+      ],
+      "key": "python-patterns",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": {
+        "origin": "ECC"
+      },
+      "name": "python-patterns",
+      "partition": "third-party",
+      "path": "skills/third-party/everything-claude-code/python-patterns/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "61e3149493729d95bf7ff44723c359287df2c0fd2417e9137506dbde6fa0c369",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "everything-claude-code"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "Python testing strategies using pytest, TDD methodology, fixtures, mocking, parametrization, and coverage requirements. Use when writing pytest tests — fixtures, mocks, parametrization, or coverage.",
+      "id": "python-testing",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools"
+      ],
+      "key": "python-testing",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": {
+        "origin": "ECC"
+      },
+      "name": "python-testing",
+      "partition": "third-party",
+      "path": "skills/third-party/everything-claude-code/python-testing/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "79e149c2ee2837b6a72961224f42f41c674ddbdd9599beaa11b635b63f9ea2be",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "everything-claude-code"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "Execute the 3-tier verification and cross-model QA funnel (deterministic Tier 0 -> surface sweep Tier 1 -> blind deep review Tier 2) with honest provenance tracking. Use before shipping major changes, releases, or security-sensitive PRs.",
+      "id": "qa-funnel",
+      "issues": [
+        "missing:compatibility",
+        "missing:allowed-tools",
+        "missing:metadata"
+      ],
+      "key": "qa-funnel",
+      "license": "MIT",
+      "lifecycle_tier": "ACTIVE",
+      "metadata": null,
+      "name": "qa-funnel",
+      "partition": "core",
+      "path": "skills/core/qa-funnel/SKILL.md",
+      "project_scopes": [
+        "CORE",
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "259f5d9b3d40b66c3ee4005a0b9d63b72e25a7a3b32438a4472a7e5ba56cc5fd",
+      "source": {
+        "license": "MIT",
+        "type": "core",
+        "upstream": "starter-core"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "Use when receiving code review feedback, before implementing suggestions, especially if feedback seems unclear or technically questionable - requires technical rigor and verification, not performative agreement or blind implementation",
+      "id": "receiving-code-review",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools",
+        "missing:metadata"
+      ],
+      "key": "receiving-code-review",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": null,
+      "name": "receiving-code-review",
+      "partition": "third-party",
+      "path": "skills/third-party/obra-superpowers/receiving-code-review/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "922248abeebb8374b232fae47a2556094c6773ca88c5c1283ef34b847b26ed18",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "obra-superpowers"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "Prepare clean public releases using the 3-tier release cadence, leak guards, permissive license checks, and batched SemVer changelogs. Use before tagging a GitHub Release or syncing upstream starter changes.",
+      "id": "release-hygiene",
+      "issues": [
+        "missing:compatibility",
+        "missing:allowed-tools",
+        "missing:metadata"
+      ],
+      "key": "release-hygiene",
+      "license": "MIT",
+      "lifecycle_tier": "ACTIVE",
+      "metadata": null,
+      "name": "release-hygiene",
+      "partition": "core",
+      "path": "skills/core/release-hygiene/SKILL.md",
+      "project_scopes": [
+        "CORE",
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "1aeecf5881c566669251a637da8f15facfe4a4a68ba966be919f9aa25569f9de",
+      "source": {
+        "license": "MIT",
+        "type": "core",
+        "upstream": "starter-core"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "Use when completing tasks, implementing major features, or before merging to verify work meets requirements",
+      "id": "requesting-code-review",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools",
+        "missing:metadata"
+      ],
+      "key": "requesting-code-review",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": null,
+      "name": "requesting-code-review",
+      "partition": "third-party",
+      "path": "skills/third-party/obra-superpowers/requesting-code-review/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "472f55effd0cd832d56f07a4ed62416773160bc6c684bffe97a977a794af8426",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "obra-superpowers"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "Investigate a question against high-trust primary sources and capture the findings as a Markdown file in the repo. Use when the user wants a topic researched, docs or API facts gathered, or reading legwork delegated to a background agent.",
+      "id": "research",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools",
+        "missing:metadata"
+      ],
+      "key": "research",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": null,
+      "name": "research",
+      "partition": "third-party",
+      "path": "skills/third-party/mattpocock-skills/research/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "1f629e18ab899412683bc6a1c4efb4339999e27c2fdac328f26ee10a8c031d33",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "mattpocock-skills"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "Evidence-first current-state research workflow for ECC. Use when the user wants fresh facts, comparisons, enrichment, or a recommendation built from current public evidence and any supplied local context.",
+      "id": "research-ops",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools"
+      ],
+      "key": "research-ops",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": {
+        "origin": "ECC"
+      },
+      "name": "research-ops",
+      "partition": "third-party",
+      "path": "skills/third-party/everything-claude-code/research-ops/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "114d0e5480ce3ad263316c639ce0c401396e1d9fbec3cf15b3c962ae16f376db",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "everything-claude-code"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "Research-before-coding workflow: search npm/PyPI, MCP servers, skills, and GitHub for existing tools before writing custom code, then adopt, extend, or build. Launches the researcher agent for non-trivial needs. Use when starting a feature, adding a dependency or integration, or about to write a utility that may already exist.",
+      "id": "search-first",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools"
+      ],
+      "key": "search-first",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": {
+        "origin": "ECC"
+      },
+      "name": "search-first",
+      "partition": "third-party",
+      "path": "skills/third-party/everything-claude-code/search-first/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "76835db48dd910061d2e4271b1151793d2fddbabeb2d2866eed068b3580c55d5",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "everything-claude-code"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "This skill should be used when the harness, scaffold, workflow, or optimizer itself is the optimization target: recursive self-improvement (RSI) loops, meta-harnesses, self-improving harnesses that mine their own failures and propose bounded edits, evolutionary or population-based search over agent scaffolds, acceptance gates for self-modifying systems, and agentic context evolution where the mechanism that produces context is versioned and evolved. Route governance of a single autonomous loop (locked surfaces, durable logs, rollback, novelty gates, approval boundaries) to harness-engineering, measurement and quality-gate design to evaluation, judge design to advanced-evaluation, and remote sandbox infrastructure to hosted-agents.",
+      "id": "self-improvement-loops",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools",
+        "missing:metadata"
+      ],
+      "key": "self-improvement-loops",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": null,
+      "name": "self-improvement-loops",
+      "partition": "third-party",
+      "path": "skills/third-party/context-engineering-skills/self-improvement-loops/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "de088dd42e92de999da54c6d1a17bed7daf3404688888482735deaa4f482d846",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "context-engineering-skills"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "This skill should be used when a model gets read-write control over its own live context window instead of a harness-scheduled compaction policy: the context exposed as an editable file the model rewrites with code tools, model-driven eviction and in-place updates, the harness invariants that keep self-editing safe (pinned prefix, edit gate, edit receipts, budget readouts, rollback on overflow), the prefix-cache cost of mid-context edits, and steering or training the model's own context-editing strategy. Route note content and fixed-threshold summarization to context-compression, cache-stable layout under harness control to context-optimization, file offloading to filesystem-context, and loop governance to self-improvement-loops.",
+      "id": "self-managed-context",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools",
+        "missing:metadata"
+      ],
+      "key": "self-managed-context",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": null,
+      "name": "self-managed-context",
+      "partition": "third-party",
+      "path": "skills/third-party/context-engineering-skills/self-managed-context/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "49104f9b93e4885cb4e9179877d0c1a0b21214cf508b3a446e5d9f01ac049a0f",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "context-engineering-skills"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "Guide for creating effective skills. This skill should be used when users want to create a new skill (or update an existing skill) that extends Codex's capabilities with specialized knowledge, workflows, or tool integrations.",
+      "id": "skill-creator",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools"
+      ],
+      "key": "skill-creator",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": {
+        "short-description": "Create or update a skill"
+      },
+      "name": "skill-creator",
+      "partition": "third-party",
+      "path": "skills/third-party/anthropic-skills/skill-creator/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "d511dd504b53a284d523174697428687cc3c09de552a75f6c61a213dc60d3442",
+      "source": {
+        "license": "Apache-2.0",
+        "license_file": "LICENSE.txt",
+        "type": "third-party",
+        "upstream": "anthropic-skills"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "Use when executing implementation plans with independent tasks in the current session",
+      "id": "subagent-driven-development",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools",
+        "missing:metadata"
+      ],
+      "key": "subagent-driven-development",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": null,
+      "name": "subagent-driven-development",
+      "partition": "third-party",
+      "path": "skills/third-party/obra-superpowers/subagent-driven-development/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "1baf70e307bde682c462513c86116333f1f066168c6710f45145bf5f0b00828d",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "obra-superpowers"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "Use when encountering any bug, test failure, or unexpected behavior, before proposing fixes",
+      "id": "systematic-debugging",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools",
+        "missing:metadata"
+      ],
+      "key": "systematic-debugging",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": null,
+      "name": "systematic-debugging",
+      "partition": "third-party",
+      "path": "skills/third-party/obra-superpowers/systematic-debugging/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "0d601a7932035f60d65058277339b1cb8f2bdcc4380a0fdbe0b9e7aee371de01",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "obra-superpowers"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "Use when implementing any feature or bugfix, before writing implementation code",
+      "id": "test-driven-development",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools",
+        "missing:metadata"
+      ],
+      "key": "test-driven-development",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": null,
+      "name": "test-driven-development",
+      "partition": "third-party",
+      "path": "skills/third-party/obra-superpowers/test-driven-development/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "ce92d15fd0a06e472f0c32d930c3da711470a229fb4de16b93c786a4a7db84fe",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "obra-superpowers"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "Turn a decision you can't fully answer into a questionnaire for someone else to fill in.",
+      "id": "to-questionnaire",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools",
+        "missing:metadata"
+      ],
+      "key": "to-questionnaire",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": null,
+      "name": "to-questionnaire",
+      "partition": "third-party",
+      "path": "skills/third-party/mattpocock-skills/to-questionnaire/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "b5eb929842ee0e93d867c5e906d183d350f2f2d149eaeaa86967d94d8eda1d3b",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "mattpocock-skills"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "conflicts_with": [
+        "writing-plans",
+        "plan-canvas"
+      ],
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "Turn the current conversation into a spec and publish it to the project issue tracker: no interview, just synthesis of what you've already discussed.",
+      "id": "to-spec",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools",
+        "missing:metadata"
+      ],
+      "key": "to-spec",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": null,
+      "name": "to-spec",
+      "partition": "third-party",
+      "path": "skills/third-party/mattpocock-skills/to-spec/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": "config/routing_rules.json",
+      "sha256": "43ad9cf318e5e7d3d1fa360253a37021796dc87a0c2e595ad262661a10f85088",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "mattpocock-skills"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "Break a plan, spec, or the current conversation into a set of tracer-bullet tickets, each declaring its blocking edges, published to the configured tracker (edges as text in one file per ticket locally, or native blocking links on a real tracker).",
+      "id": "to-tickets",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools",
+        "missing:metadata"
+      ],
+      "key": "to-tickets",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": null,
+      "name": "to-tickets",
+      "partition": "third-party",
+      "path": "skills/third-party/mattpocock-skills/to-tickets/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "56ec23c5b2782785d4e65bff9e315b6d3aeb4ef977c174a219e99489fada1995",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "mattpocock-skills"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "Move issues and external PRs through a state machine of triage roles, categorise, verify, grill if needed, and write agent-ready briefs.",
+      "id": "triage",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools",
+        "missing:metadata"
+      ],
+      "key": "triage",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": null,
+      "name": "triage",
+      "partition": "third-party",
+      "path": "skills/third-party/mattpocock-skills/triage/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "917b0baf74be583e74f110857ed45df2766617f75c00baf61fd136d7af515edf",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "mattpocock-skills"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "Use when starting feature work that needs isolation from current workspace or before executing implementation plans - ensures an isolated workspace exists via native tools or git worktree fallback",
+      "id": "using-git-worktrees",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools",
+        "missing:metadata"
+      ],
+      "key": "using-git-worktrees",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": null,
+      "name": "using-git-worktrees",
+      "partition": "third-party",
+      "path": "skills/third-party/obra-superpowers/using-git-worktrees/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "1972bc1f7beb8610023ecef4fe52c9016669df6fde324fedf76da04cfa6ee8d2",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "obra-superpowers"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "Use when starting any conversation - establishes how to find and use skills, requiring skill invocation before ANY response including clarifying questions",
+      "id": "using-superpowers",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools",
+        "missing:metadata"
+      ],
+      "key": "using-superpowers",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": null,
+      "name": "using-superpowers",
+      "partition": "third-party",
+      "path": "skills/third-party/obra-superpowers/using-superpowers/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "82c5c8866ad7f5dd4440ce66bd7806ba48a2f13771beae5cf112e53f08fe36ba",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "obra-superpowers"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "Use when about to claim work is complete, fixed, or passing, before committing or creating PRs - requires running verification commands and confirming output before making any success claims; evidence before assertions always",
+      "id": "verification-before-completion",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools",
+        "missing:metadata"
+      ],
+      "key": "verification-before-completion",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": null,
+      "name": "verification-before-completion",
+      "negative_triggers": [
+        "draft only"
+      ],
+      "partition": "third-party",
+      "path": "skills/third-party/obra-superpowers/verification-before-completion/SKILL.md",
+      "positive_triggers": [
+        "verify release evidence",
+        "verify artifact hashes"
+      ],
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": "config/routing_rules.json",
+      "sha256": "fb0d15d43a9601f1c488acc06555f6d044a88c7d7bf0d7e7f77095dcbefd72b4",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "obra-superpowers"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "Route a task to minimal verified Workbench skills and verify SHA-256 readback before execution. Use when starting structured engineering work, selecting minimal skills under a JOB contract, or verifying loaded skill integrity.",
+      "id": "workbench-router",
+      "issues": [
+        "missing:compatibility",
+        "missing:allowed-tools",
+        "missing:metadata"
+      ],
+      "key": "workbench-router",
+      "license": "MIT",
+      "lifecycle_tier": "ACTIVE",
+      "metadata": null,
+      "name": "workbench-router",
+      "partition": "core",
+      "path": "skills/core/workbench-router/SKILL.md",
+      "project_scopes": [
+        "CORE",
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "d67dee189c5f2f6dfa4ec1f696e4d42f2db281bbc83af0121f33406c9bab7809",
+      "source": {
+        "license": "MIT",
+        "type": "core",
+        "upstream": "starter-core"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "Writing documents for agents. Use when creating or editing skills, or modifying AGENTS.md or CLAUDE.md.",
+      "id": "writing-for-agents",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools",
+        "missing:metadata"
+      ],
+      "key": "writing-for-agents",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": null,
+      "name": "writing-for-agents",
+      "partition": "third-party",
+      "path": "skills/third-party/mattpocock-skills/writing-for-agents/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "551adca942227b44192edba88acd4e8db911f0121ce58ad16944ccf6a896a74a",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "mattpocock-skills"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "conflicts_with": [
+        "plan-canvas",
+        "to-spec"
+      ],
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "Use when you have a spec or requirements for a multi-step task, before touching code",
+      "id": "writing-plans",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools",
+        "missing:metadata"
+      ],
+      "key": "writing-plans",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": null,
+      "name": "writing-plans",
+      "partition": "third-party",
+      "path": "skills/third-party/obra-superpowers/writing-plans/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": "config/routing_rules.json",
+      "sha256": "7a76ce259390ac0766a70c5048108cf28d3200c6949ce3a70b9b737906fb8e7d",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "obra-superpowers"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "Use when creating new skills, editing existing skills, or verifying skills work before deployment",
+      "id": "writing-skills",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools",
+        "missing:metadata"
+      ],
+      "key": "writing-skills",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": null,
+      "name": "writing-skills",
+      "partition": "third-party",
+      "path": "skills/third-party/obra-superpowers/writing-skills/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "0a49c16b336130f40ccaeec714cd5116d0a8e96c5472663a4393d3d87ce8de2d",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "obra-superpowers"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    }
+  ],
+  "counts": {
+    "active": 67,
+    "candidate": 0,
+    "canonical": 67,
+    "cold_archive": 0,
+    "core": 3,
+    "no_route": 0,
+    "third_party": 64
+  },
+  "exclusions": [],
+  "layout": "oss",
+  "schema_version": 2,
+  "scope_source": "config/project_registry.json",
+  "valid_scopes": [
+    "CORE",
+    "GENERAL"
+  ],
+  "variants": []
+}

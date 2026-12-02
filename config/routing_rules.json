@@ -1,0 +1,47 @@
+{
+  "executing-plans": {
+    "conflicts_with": [
+      "plan-orchestrate",
+      "implement-spec"
+    ]
+  },
+  "implement-spec": {
+    "conflicts_with": [
+      "executing-plans",
+      "plan-orchestrate"
+    ]
+  },
+  "plan-canvas": {
+    "conflicts_with": [
+      "writing-plans",
+      "to-spec"
+    ]
+  },
+  "plan-orchestrate": {
+    "conflicts_with": [
+      "executing-plans",
+      "implement-spec"
+    ]
+  },
+  "to-spec": {
+    "conflicts_with": [
+      "writing-plans",
+      "plan-canvas"
+    ]
+  },
+  "verification-before-completion": {
+    "negative_triggers": [
+      "draft only"
+    ],
+    "positive_triggers": [
+      "verify release evidence",
+      "verify artifact hashes"
+    ]
+  },
+  "writing-plans": {
+    "conflicts_with": [
+      "plan-canvas",
+      "to-spec"
+    ]
+  }
+}

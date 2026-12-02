@@ -1,0 +1,216 @@
+"""Starter verification suite for the clean OSS Agent Workbench layout."""
+from dataclasses import asdict
+import io
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+import zipfile
+
+ROOT = Path(__file__).resolve().parents[1]
+SRC = ROOT / "src"
+if str(SRC) not in sys.path:
+    sys.path.insert(0, str(SRC))
+
+from workbench_core import catalog  # noqa: E402
+from workbench_core.doctor import run_doctor  # noqa: E402
+from workbench_core.layout import OSS_LAYOUT, detect_layout, discover_repo_root  # noqa: E402
+from workbench_core.linter import lint  # noqa: E402
+from workbench_core.loader import load  # noqa: E402
+from workbench_core.models import Job  # noqa: E402
+from workbench_core.paths import digest, json_bytes  # noqa: E402
+from workbench_core.projects import ProjectFactory, ProjectManifest  # noqa: E402
+from workbench_core.router import route  # noqa: E402
+from workbench_core.skills_sync import list_curated_sources, sync_curated_source  # noqa: E402
+
+
+class AgentWorkbenchStarterTests(unittest.TestCase):
+    def test_oss_layout_doctor_and_linter_pass(self):
+        self.assertEqual(detect_layout(ROOT).mode, OSS_LAYOUT.mode)
+        self.assertEqual(discover_repo_root(SRC / "workbench_core/cli.py"), ROOT)
+        report = lint(ROOT)
+        self.assertEqual(report["status"], "PASS", report["errors"])
+        doc = run_doctor(ROOT)
+        self.assertEqual(doc["status"], "PASS", doc["lint"]["errors"])
+        self.assertEqual(doc["layout"], "oss")
+        self.assertIn(doc["catalog_mode"], {"OSS_STARTER_SKILLS", "OSS_WITH_LOCAL_CATALOG"})
+
+    def test_oss_skill_catalog_counts_and_permissive_licenses(self):
+        counts = catalog.validate_oss(ROOT)
+        self.assertGreaterEqual(counts["core"], 3)
+        self.assertGreaterEqual(counts["third_party"], 60)
+        self.assertEqual(counts["canonical"], counts["core"] + counts["third_party"])
+        self.assertEqual(counts["active"], counts["canonical"])
+
+        compact = ROOT / catalog.OSS_COMPACT_REGISTRY
+        self.assertTrue(compact.is_file())
+        self.assertLess(compact.stat().st_size, 25 * 1024)
+
+        tp_dir = ROOT / "skills/third-party"
+        for upstream in sorted(p for p in tp_dir.iterdir() if p.is_dir()):
+            spdx, _ = catalog.verify_upstream_license(upstream)
+            self.assertIn(spdx, {"MIT", "Apache-2.0"})
+
+        curated = list_curated_sources(ROOT)
+        self.assertGreaterEqual(curated["count"], 7)
+
+    def test_route_and_hash_checked_load_core_and_third_party(self):
+        index = json.loads((ROOT / catalog.OSS_REGISTRY).read_text(encoding="utf-8"))
+        for sid, scope in (("workbench-router", "CORE"), ("systematic-debugging", "GENERAL")):
+            decision = route(index, sid, host="codex", project_scope=scope)
+            self.assertEqual(decision["status"], "SELECTED", sid)
+            loaded = load(
+                ROOT,
+                decision["primary"],
+                approved_roots=["skills/core", "skills/third-party", "skills/local_catalog"],
+            )
+            self.assertEqual(loaded["status"], "read")
+            self.assertEqual(loaded["sha256"], decision["primary"]["sha256"])
+
+        for left, right in (
+            ("writing-plans", "plan-canvas"),
+            ("plan-canvas", "writing-plans"),
+            ("writing-plans", "to-spec"),
+            ("executing-plans", "plan-orchestrate"),
+            ("plan-orchestrate", "executing-plans"),
+            ("implement-spec", "executing-plans"),
+        ):
+            conflict_decision = route(
+                index,
+                left,
+                host="codex",
+                supporting={right: "competing lane"},
+            )
+            conflict_reasons = {row["id"]: row["reason"] for row in conflict_decision["rejected"]}
+            self.assertEqual(conflict_reasons.get(right), "SKILL_CONFLICT", (left, right))
+
+    def test_curated_skills_sync_extracts_cleanly_and_blocks_traversal(self):
+        with tempfile.TemporaryDirectory(prefix=".aw-sync-") as td:
+            tmp = Path(td)
+            (tmp / "src/workbench_core").mkdir(parents=True)
+            (tmp / "config").mkdir(parents=True)
+            (tmp / "skills").mkdir(parents=True)
+            (tmp / "skills/curated_skill_sources.json").write_bytes(json_bytes({
+                "schema_version": 1,
+                "sources": [{
+                    "id": "demo-ext",
+                    "repo": "example/demo-ext",
+                    "url": "https://github.com/example/demo-ext",
+                    "ref": "main",
+                    "license": "MIT",
+                    "vendored": False,
+                }],
+            }))
+
+            class FakeResp:
+                def __init__(self, payload):
+                    self._payload = payload
+
+                def __enter__(self):
+                    return self
+
+                def __exit__(self, *_args):
+                    return False
+
+                def read(self, n=-1):
+                    return self._payload[:n] if n >= 0 else self._payload
+
+            good_zip = io.BytesIO()
+            with zipfile.ZipFile(good_zip, "w") as zf:
+                zf.writestr("demo-ext-main/skills/hello/SKILL.md", "---\nname: hello\ndescription: Hi\n---\n")
+            res = sync_curated_source(tmp, "demo-ext", urlopen_fn=lambda *_a, **_kw: FakeResp(good_zip.getvalue()))
+            self.assertEqual(res["status"], "SYNCED")
+            self.assertTrue((tmp / "skills/local_catalog/demo-ext/LOCAL_SYNC_MANIFEST.json").is_file())
+
+            bad_zip = io.BytesIO()
+            with zipfile.ZipFile(bad_zip, "w") as zf:
+                zf.writestr("demo-ext-main/../../etc/passwd", "x")
+            with self.assertRaisesRegex(ValueError, "unsafe relative path"):
+                sync_curated_source(tmp, "demo-ext", urlopen_fn=lambda *_a, **_kw: FakeResp(bad_zip.getvalue()))
+
+    def test_project_factory_oss_lifecycle_in_temp_workspace(self):
+        with tempfile.TemporaryDirectory(prefix=".aw-proj-") as td:
+            tmp = Path(td)
+            (tmp / "src/workbench_core").mkdir(parents=True)
+            (tmp / "config").mkdir(parents=True)
+            (tmp / "skills").mkdir(parents=True)
+            (tmp / "templates").mkdir(parents=True)
+            (tmp / "config/project_registry.json").write_bytes(json_bytes({"schema_version": 1, "projects": []}))
+            (tmp / "templates/software-tool").mkdir(parents=True)
+            (tmp / "templates/software-tool/PROJECT.json").write_bytes(
+                (ROOT / "templates/software-tool/PROJECT.json").read_bytes()
+            )
+            factory = ProjectFactory(tmp)
+            self.assertEqual(factory.projects_dir, "workspaces")
+            manifest = ProjectManifest(
+                project_id="demo-tool",
+                project_type="software-tool",
+                name="Demo Tool",
+                objective="Test isolated OSS project scaffolding.",
+                owner="maintainer",
+                integrator="maintainer",
+            )
+            created = factory.create(manifest)
+            self.assertEqual(created.project_id, "demo-tool")
+            self.assertEqual(factory.lifecycle("demo-tool"), "ACTIVE")
+            self.assertTrue((tmp / "workspaces/demo-tool/PROJECT.json").is_file())
+
+    def test_cli_subprocess_smoke(self):
+        with tempfile.TemporaryDirectory(prefix=".aw-ext-") as ext_cwd:
+            proc = subprocess.run(
+                [sys.executable, "-B", "-m", "workbench_core", "--json", "skills-sync", "--list"],
+                cwd=ext_cwd,
+                env={"PYTHONPATH": str(SRC), "PATH": ""},
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                timeout=20,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            parsed = json.loads(proc.stdout)
+            self.assertEqual(parsed["status"], "OK")
+
+    def test_zero_private_leaks_across_repository(self):
+        leak_pat = re.compile(
+            "(?i)(?:"
+            + "\\x6bhanhquoc" + "dz2006|"
+            + "\\x41I_PROJECT_" + "WORKBENCH_CORE|"
+            + "\\x4eovel_Workflow_" + "Unified|"
+            + "\\x61gentic-novel-" + "translation-workbench|"
+            + "[A-Za-z]:[/\\\\]\\x41I_WORK)"
+        )
+        home_pat = re.compile(r"(?:[A-Za-z]:[/\\]Users[/\\][^/\\\s\"'`<>]+|/(?:Users|home)/[^/\s\"'`<>]+)")
+        known_bins = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".woff", ".woff2", ".pdf"}
+
+        def real_home_hits(content):
+            hits = []
+            for m in home_pat.findall(content):
+                seg = re.split(r"[/\\]", m)[-1].rstrip(",;:)")
+                if seg == "..." or seg.startswith(("<", "$", "%")):
+                    continue
+                hits.append(m)
+            return hits
+
+        hits = []
+        skip_prefixes = ("skills/local_catalog/", ".git/", "workspaces/")
+        for path in sorted(ROOT.rglob("*")):
+            if not path.is_file():
+                continue
+            rel = path.relative_to(ROOT).as_posix()
+            if (rel.startswith(skip_prefixes) and rel != "workspaces/.gitkeep") or "__pycache__/" in rel:
+                continue
+            if path.name.endswith(".local.json"):
+                continue
+            try:
+                text = path.read_text(encoding="utf-8-sig")
+            except UnicodeDecodeError:
+                if path.suffix.lower() not in known_bins:
+                    hits.append(f"unexpected-encoding:{rel}")
+                continue
+            if leak_pat.search(text) or real_home_hits(text):
+                hits.append(rel)
+        self.assertEqual(hits, [], f"Leaks detected: {hits}")

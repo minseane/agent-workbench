@@ -1,0 +1,685 @@
+"""Offline CLI for registry, routing, preparation and evidence."""
+import argparse
+from base64 import b64encode
+from dataclasses import asdict
+import json
+import re
+from pathlib import Path
+from pprint import pprint
+import sys
+import unittest
+
+from . import catalog
+from .checkpoints import CheckpointStore
+from .doctor import run_doctor, verify_core
+from .host import adapter, inventory
+from .layout import detect_layout, discover_repo_root
+from .ledger import CODES, Ledger
+from .linter import lint
+from .loader import load
+from .models import Job
+from .orchestration import TRANSITIONS, FileEvidence, Task, TaskStore, WorkPackage
+from .projects import (
+    FACTORY, PROJECTS, PROJECT_TYPES, REGISTRY, ProjectFactory, ProjectManifest,
+    branch_relative, confined, evidence_path, file_hash, slug,
+)
+from .paths import digest, json_bytes, read_json, relative, stable_read, within
+from .router import route
+from .skills_sync import list_curated_sources, sync_curated_source
+from .sync_capabilities import sync_capabilities
+from .workflow import prepare, verify_outputs
+
+ROOT = discover_repo_root(__file__)
+LAYOUT = detect_layout(ROOT)
+HOSTS = ("antigravity", "claude-code", "codex", "opencode", "vscode", "cursor", "chatgpt")
+QA_RUNS = LAYOUT.qa_runs_dir
+CATALOG_ROOT = LAYOUT.local_catalog_dir
+APPROVED_LOAD_ROOTS = (
+    [f"{LAYOUT.skills_dir}/core", f"{LAYOUT.skills_dir}/third-party", CATALOG_ROOT]
+    if LAYOUT.mode == "oss"
+    else [CATALOG_ROOT]
+)
+
+def _scope(path, directory, suffix):
+    rel = relative(path).as_posix()
+    if rel == directory or not within(rel, [directory]) or not rel.endswith(suffix):
+        raise ValueError(f"expected a {suffix} file under {directory}")
+    return rel
+
+def _registry_path(path):
+    return _scope(path, LAYOUT.registry_dir, ".json")
+
+def _index(path):
+    value = read_json(ROOT, path)
+    if value.get("schema_version") not in {1, 2} or value["exclusions"] != catalog.retired(ROOT):
+        raise ValueError("index schema or exclusion list differs from source")
+    return value
+
+
+def _routing_context():
+    mechanisms = (
+        read_json(ROOT, catalog.MECHANISMS)
+        if LAYOUT.mode == "core" and (ROOT / catalog.MECHANISMS).is_file()
+        else None
+    )
+    valid_scopes = (
+        catalog.valid_project_scopes(ROOT)
+        if (ROOT / LAYOUT.branch_registry_path).is_file()
+        else None
+    )
+    scope_aliases_path = f"{LAYOUT.config_dir}/scope_aliases.json"
+    scope_aliases = (
+        read_json(ROOT, scope_aliases_path).get("aliases")
+        if (ROOT / scope_aliases_path).is_file()
+        else None
+    )
+    return {
+        "mechanisms": mechanisms,
+        "valid_scopes": valid_scopes,
+        "scope_aliases": scope_aliases,
+    }
+
+def _bind_selection(item, original):
+    if LAYOUT.mode == "oss":
+        stable_read(ROOT, item["path"], item["sha256"])
+        return
+    rel = relative(item["path"]).relative_to(CATALOG_ROOT).as_posix()
+    expected = f"{item['partition']}/skills/{item['id']}/SKILL.md"
+    if rel != expected or original.get(rel) != item["sha256"]:
+        raise ValueError(f"selection path/hash differs from original manifest: {item['id']}")
+
+def _selection(index, skill_id, host):
+    selected = route(index, skill_id, host=host)
+    item = selected["primary"]
+    if not item or item["id"].casefold() != skill_id.casefold():
+        raise ValueError(f"Skill unavailable for load: {skill_id} ({selected['status']})")
+    original = None if LAYOUT.mode == "oss" else catalog.sums(ROOT, catalog.SUMS)
+    _bind_selection(item, original)
+    return item
+
+def _job(path):
+    rel = _scope(path, LAYOUT.qa_dir, ".json")
+    if not re.fullmatch(r"(?i)job(?:[-_][a-z0-9_.-]+)?\.json", Path(rel).name):
+        raise ValueError(f"JOB contract must be stored under {LAYOUT.qa_dir} with a JOB*.json filename")
+    value = Job.from_dict(json.loads(confined(ROOT, rel).read_text(encoding="utf-8-sig")))
+    if not value.allows(rel):
+        raise ValueError("JOB must allow reading its own contract")
+    return value
+
+def _mapping(values, *, many=False):
+    result = {}
+    for value in values:
+        key, sep, item = value.partition("=")
+        if not sep or not key or not item:
+            raise ValueError("expected ID=value")
+        if many:
+            result.setdefault(key, []).append(item)
+        elif key in result:
+            raise ValueError(f"duplicate ID: {key}")
+        else:
+            result[key] = item
+    return result
+
+def _public(value, *, include_bytes=True):
+    if isinstance(value, bytes):
+        return {"encoding":"base64","data":b64encode(value).decode("ascii")}
+    if isinstance(value, list):
+        return [_public(item, include_bytes=include_bytes) for item in value]
+    if isinstance(value, dict):
+        return {key:_public(item, include_bytes=include_bytes) for key, item in value.items()
+                if include_bytes or key != "bytes"}
+    return value
+
+def _add_routes(parser):
+    parser.add_argument("query")
+    parser.add_argument("--host", choices=HOSTS, default="codex")
+    parser.add_argument("--secondary", action="store_true", help="Restrict lexical search to Secondary")
+    parser.add_argument("--project-scope", help="Filter routing to a registered project scope or CORE/GENERAL")
+    parser.add_argument("--include-cold", action="store_true", help="Include COLD_ARCHIVE skills in lexical search")
+    parser.add_argument("--support", action="append", default=[], metavar="ID=REASON")
+
+def _add_evidence(parser):
+    parser.add_argument("--ledger", metavar="PATH")
+    parser.add_argument("--receipt", metavar="PATH")
+    parser.add_argument("--gate", help="Approved JOB gate for receipt and ledger writes")
+
+def _require_write_args(sub):
+    sub.add_argument("--job", required=True)
+    sub.add_argument("--gate", required=True)
+
+
+def _add_project_commands(commands):
+    project = commands.add_parser("project").add_subparsers(dest="action", required=True)
+    for action in ("list", "validate", "status"):
+        sub = project.add_parser(action)
+        if action != "list":
+            sub.add_argument("project_id")
+        sub.add_argument("--job", required=True)
+    create = project.add_parser("create")
+    create.add_argument("project_id")
+    create.add_argument("--type", dest="project_type", choices=PROJECT_TYPES, required=True)
+    for field in ("name", "objective", "owner", "integrator"):
+        create.add_argument(f"--{field}", required=True)
+    create.add_argument("--memory-ref")
+    _require_write_args(create)
+    lifecycle = project.add_parser("set-status")
+    lifecycle.add_argument("project_id")
+    lifecycle.add_argument("--to", choices=("ACTIVE", "SUSPENDED", "ARCHIVED"), required=True)
+    lifecycle.add_argument("--actor", required=True)
+    _require_write_args(lifecycle)
+
+    task = commands.add_parser("task").add_subparsers(dest="action", required=True)
+    for action in ("list", "add", "ready", "transition", "integrate"):
+        sub = task.add_parser(action)
+        sub.add_argument("--project", dest="project_id", required=True)
+        if action in {"list", "ready"}:
+            sub.add_argument("--job", required=True)
+        if action in {"add", "transition", "integrate"}:
+            sub.add_argument("--task", dest="task_id", required=True)
+            _require_write_args(sub)
+        if action == "add":
+            sub.add_argument("--package", help="Create a work package under --task")
+            for field in ("objective", "owner", "integrator"):
+                sub.add_argument(f"--{field}", required=True)
+            sub.add_argument("--risk", choices=("low", "medium", "high", "critical"), default="low")
+            for field in ("depends-on", "read", "write", "approval-gate"):
+                sub.add_argument(f"--{field}", action="append", default=[])
+            sub.add_argument("--accept", action="append", required=True)
+        if action == "transition":
+            sub.add_argument("--to", choices=sorted(set(TRANSITIONS) - {"INTEGRATED"}), required=True)
+            sub.add_argument("--actor", required=True)
+            sub.add_argument("--evidence", action="append", default=[], metavar="PATH")
+            sub.add_argument("--lease-seconds", type=int, default=3600)
+        if action == "integrate":
+            sub.add_argument("--actor", required=True)
+            sub.add_argument("--promote", action="append", default=[], metavar="SOURCE=DESTINATION")
+
+    checkpoint = commands.add_parser("checkpoint").add_subparsers(dest="action", required=True)
+    for action in ("create", "resume"):
+        sub = checkpoint.add_parser(action)
+        sub.add_argument("--project", dest="project_id", required=True)
+        sub.add_argument("--scope", required=True)
+        if action == "resume":
+            sub.add_argument("--checkpoint", required=True)
+            sub.add_argument("--job", required=True)
+        else:
+            _require_write_args(sub)
+            sub.add_argument("--summary", required=True)
+            sub.add_argument("--task")
+            sub.add_argument("--package")
+            for field in ("file", "pending", "completed", "blocked", "memory-pointer"):
+                sub.add_argument(f"--{field}", action="append", default=[])
+
+def parser():
+    cli = argparse.ArgumentParser(description="Offline Workbench Core")
+    cli.add_argument("--json", action="store_true", help="Emit JSON (place before the command)")
+    commands = cli.add_subparsers(dest="command", required=True)
+    for name in ("build-registry","validate","search","route","load","workflow","ledger"):
+        sub = commands.add_parser(name)
+        default_reg = LAYOUT.default_registry_v2 if name in {"search","route","load","workflow","ledger"} else LAYOUT.default_registry
+        sub.add_argument("--registry", default=default_reg)
+        if name == "validate":
+            sub.add_argument("--portable", action="store_true",
+                             help="Verify tracked manifests/SHA integrity without requiring local_catalog/")
+        if name == "build-registry":
+            sub.add_argument("--job")
+            sub.add_argument("--gate")
+        if name in {"search","route","workflow"}:
+            _add_routes(sub)
+            sub.add_argument("--job", required=name == "workflow")
+        if name == "load":
+            sub.add_argument("skill_id")
+            sub.add_argument("--ref", action="append", default=[])
+            sub.add_argument("--host", choices=HOSTS, default="codex")
+            sub.add_argument("--job", required=True)
+        if name == "workflow":
+            sub.add_argument("--ref", action="append", default=[], metavar="ID=PATH")
+            _add_evidence(sub)
+        if name == "ledger":
+            sub.add_argument("action", choices=("list","record","feedback"))
+            sub.add_argument("path")
+            sub.add_argument("--job")
+            sub.add_argument("--gate")
+            sub.add_argument("--host", choices=HOSTS, default="codex")
+            sub.add_argument("--skill")
+            sub.add_argument("--evidence")
+            sub.add_argument("--code", choices=sorted(CODES - {""}))
+    commands.add_parser("host").add_argument("host", choices=HOSTS)
+    capability = commands.add_parser("capability")
+    capability.add_argument("host", choices=HOSTS)
+    capability.add_argument("name")
+    commands.add_parser("inventory").add_argument("kind", choices=("plugin","mcp","cli"))
+    verify = commands.add_parser("verify")
+    verify.add_argument("--job", required=True)
+    verify.add_argument("--host", choices=HOSTS, default="codex")
+    _add_evidence(verify)
+    commands.add_parser("eval")
+    commands.add_parser("doctor")
+    verify_core_cmd = commands.add_parser("verify-core")
+    verify_core_cmd.add_argument("--portable", action="store_true")
+    verify_core_cmd.add_argument("--check-bridges", action="store_true")
+    verify_core_cmd.add_argument("--check-diff", action="store_true")
+    verify_core_cmd.add_argument("--allow-locked-job", action="store_true")
+    verify_core_cmd.add_argument("--skip-tests", action="store_true")
+    lint_cmd = commands.add_parser("lint")
+    lint_cmd.add_argument("--check-bridges", action="store_true")
+    lint_cmd.add_argument("--check-diff", action="store_true")
+    lint_cmd.add_argument("--allow-locked-job", action="store_true")
+    sync_cmd = commands.add_parser("sync-capabilities")
+    sync_cmd.add_argument("--dry-run", action="store_true")
+    sync_cmd.add_argument("--job")
+    sync_cmd.add_argument("--gate")
+    skills_sync_cmd = commands.add_parser("skills-sync")
+    skills_sync_cmd.add_argument("--list", action="store_true", help="List curated skill sources")
+    skills_sync_cmd.add_argument("--source", help="Curated skill source ID to sync into local_catalog/")
+    skills_sync_cmd.add_argument("--dry-run", action="store_true")
+    _add_project_commands(commands)
+    return cli
+
+def _write_path(contract, path, gate, suffix):
+    rel = _scope(path, QA_RUNS, suffix)
+    if not contract.allows(rel, write=True, gate=gate) or not contract.allows(rel):
+        raise ValueError("JOB scope or approval gate does not allow evidence writes")
+    return rel
+
+def _evidence_paths(args, contract):
+    if args.ledger and not args.receipt:
+        raise ValueError("ledger writes require a new hash-bound --receipt")
+    receipt = _write_path(contract, args.receipt, args.gate, ".json") if args.receipt else None
+    ledger = _write_path(contract, args.ledger, args.gate, ".jsonl") if args.ledger else None
+    return receipt, ledger
+
+def _save_receipt(path, result):
+    content = json_bytes(_public(result, include_bytes=False))
+    target = confined(ROOT, path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with confined(ROOT, path).open("xb") as stream:
+        stream.write(content)
+    _, checksum = stable_read(ROOT, path, digest(content))
+    return checksum
+
+def _log(path):
+    target = confined(ROOT, path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    return Ledger(confined(ROOT, path))
+
+def _contract_hash(contract):
+    return digest(json_bytes(asdict(contract)))
+
+def _event_args(contract, item, host, evidence, evidence_hash):
+    return dict(job_id=contract.job_id, skill_id=item["id"], host=host, source=item["partition"],
+                version=item["source_version"] or "unknown", content_hash=item["sha256"], evidence=evidence,
+                evidence_hash=evidence_hash, contract_hash=_contract_hash(contract))
+
+def _workflow(args, index, contract):
+    receipt, ledger = _evidence_paths(args, contract)
+    refs = _mapping(args.ref, many=True)
+    ctx = _routing_context()
+    decision = route(index, args.query, host=args.host, secondary=args.secondary,
+                     supporting=_mapping(args.support), contract=contract,
+                     project_scope=args.project_scope, include_cold=args.include_cold, **ctx)
+    choices = [decision["primary"], *decision["supporting"]] if decision["status"] == "SELECTED" else []
+    if choices:
+        original = None if LAYOUT.mode == "oss" else catalog.sums(ROOT, catalog.SUMS)
+        for item in choices:
+            _bind_selection(item, original)
+    result = prepare(ROOT, decision, contract, references=refs, approved_roots=APPROVED_LOAD_ROOTS)
+    result["contract_sha256"] = _contract_hash(contract)
+    if receipt:
+        checksum = _save_receipt(receipt, result)
+        if ledger and choices:
+            log = _log(ledger)
+            loaded = {row["id"] for row in result["loaded"]}
+            for item in choices:
+                event = _event_args(contract, item, args.host, receipt, checksum)
+                log.append("selected", outcome="RECORDED", **event)
+                if item["id"] in loaded:
+                    log.append("read", outcome="PASS", **event)
+                if result.get("failed_skill") == item["id"] or result.get("failure") == "INPUT_FAILURE":
+                    log.append("failed", outcome="FAIL", notes=result["failure"], **event)
+    return result, 0 if result["status"] == "PREPARED" else 3
+
+def _verify(args):
+    contract = _job(args.job)
+    receipt, ledger = _evidence_paths(args, contract)
+    log = Ledger(confined(ROOT, ledger)) if ledger else None
+    events = {}
+    contract_hash = _contract_hash(contract)
+    if log:
+        for row in log.read():
+            if (row["job_id"], row["host"], row["event"], row.get("contract_hash")) == (
+                contract.job_id, args.host, "read", contract_hash
+            ):
+                events[(row["skill_id"], row["content_hash"])] = row
+        if not events:
+            raise ValueError("output verification ledger requires read evidence for this exact JOB contract")
+        for row in events.values():
+            if not row["evidence_hash"] or not contract.allows(row["evidence"]):
+                raise ValueError("JOB read evidence lacks a hash or approved scope")
+            stable_read(ROOT, row["evidence"], row["evidence_hash"])
+    result = verify_outputs(ROOT, contract, gate=args.gate)
+    result["contract_sha256"] = contract_hash
+    ok = result["status"] == "VERIFIED"
+    if receipt:
+        checksum = _save_receipt(receipt, result)
+        for row in events.values():
+            fields = {key:row[key] for key in ("job_id","skill_id","host","source","version","content_hash","contract_hash")}
+            if ok:
+                log.append("verified", outcome="PASS", observation="output-contract", evidence=receipt,
+                           evidence_hash=checksum, **fields)
+            else:
+                log.append("failed", outcome="FAIL", notes="VERIFICATION_FAILURE", evidence=receipt,
+                           evidence_hash=checksum, **fields)
+    return result, 0 if ok else 3
+
+def _ledger(args, index_path):
+    path = _scope(args.path, QA_RUNS, ".jsonl")
+    if args.action == "list":
+        if not args.job:
+            raise ValueError("ledger list requires --job")
+        if not _job(args.job).allows(path):
+            raise ValueError("JOB does not allow reading this ledger")
+        return {"events":Ledger(confined(ROOT, path)).read()}, 0
+    if not args.job or not args.skill or not args.evidence:
+        raise ValueError("ledger write requires --job, --skill and --evidence")
+    contract = _job(args.job)
+    _write_path(contract, path, args.gate, ".jsonl")
+    if not contract.allows(args.evidence):
+        raise ValueError("evidence outside JOB read scope")
+    item = _selection(_index(index_path), args.skill, args.host)
+    data, checksum = stable_read(ROOT, args.evidence)
+    fields = _event_args(contract, item, args.host, args.evidence, checksum)
+    if args.action == "feedback":
+        if not args.code:
+            raise ValueError("feedback requires --code")
+        event = _log(path).append("feedback", outcome="RECORDED", notes=args.code, **fields)
+    else:
+        evidence = json.loads(data)
+        identity = {key:fields[key] for key in ("job_id","skill_id","host","content_hash","contract_hash")}
+        if any(evidence.get(key) != value for key, value in identity.items()):
+            raise ValueError("observation evidence identity mismatch")
+        if evidence.get("event") not in {"invoked","task_tested"}:
+            raise ValueError("ledger record accepts invoked or task_tested evidence only")
+        event = _log(path).append(evidence["event"], observation=evidence["observation"],
+                                  outcome=evidence["outcome"], **fields)
+    return event, 0
+
+def _authorize_write(contract, path, gate):
+    if not contract.allows(path, write=True, gate=gate):
+        raise ValueError(f"JOB scope or approval gate does not allow write: {path}")
+
+
+def _authorize_read(contract, path):
+    if not contract.allows(path):
+        raise ValueError(f"JOB scope does not allow read: {path}")
+
+
+def _work_output(item):
+    return {"kind": "task" if isinstance(item, Task) else "work-package", **asdict(item)}
+
+
+def _project_dispatch(args):
+    factory = ProjectFactory(ROOT)
+    projects_dir = factory.projects_dir
+    templates_dir = factory.templates_dir
+    registry_path = factory.registry_path
+
+    def read_parent(contract, path):
+        _authorize_read(contract, path)
+
+    if args.command == "project" and args.action == "list":
+        contract = _job(args.job)
+        if contract.project != "PROJECT-WORKBENCH":
+            raise ValueError("project list requires a parent Project Workbench JOB")
+        read_parent(contract, registry_path)
+        return [asdict(project) for project in factory.list()]
+
+    if args.command == "project" and args.action == "create":
+        contract = _job(args.job)
+        if contract.project != "PROJECT-WORKBENCH":
+            raise ValueError("project creation requires a parent Project Workbench JOB")
+        manifest = ProjectManifest(
+            args.project_id, args.project_type, args.name, args.objective, args.owner,
+            integrator=args.integrator, memory_ref=args.memory_ref,
+        )
+
+        def authorize(path):
+            _authorize_write(contract, path, args.gate)
+
+        read_parent(contract, registry_path)
+        authorize(f"{projects_dir}/{manifest.project_id}")
+        authorize(registry_path)
+        read_parent(contract, f"{templates_dir}/{manifest.project_type}/PROJECT.json")
+        return asdict(factory.create(manifest, authorize=authorize))
+
+    project_id = slug(args.project_id)
+    prefix = f"{projects_dir}/{project_id}"
+    contract = _job(args.job)
+
+    def branch_read(path):
+        rel = relative(path).as_posix()
+        if within(rel, [projects_dir]) and not within(rel, [prefix]):
+            raise ValueError("JOB cannot read another project branch")
+        _authorize_read(contract, rel)
+
+    if args.command == "project":
+        if contract.project != project_id:
+            raise ValueError("JOB project does not match the branch")
+        for path in (registry_path, f"{prefix}/PROJECT.json", f"{prefix}/state/lifecycle.json"):
+            branch_read(path)
+        manifest = factory.validate(project_id)
+        if contract.integrator != manifest.integrator:
+            raise ValueError("JOB integrator does not match the branch integrator")
+        if args.action == "validate":
+            result = asdict(manifest)
+            result["lifecycle"] = factory.lifecycle(project_id)
+            return result
+        if args.action == "status":
+            return {"project_id": project_id, "status": factory.lifecycle(project_id)}
+        if args.action == "set-status":
+            def authorize(path):
+                _authorize_write(contract, path, args.gate)
+            return {"project_id": project_id,
+                    "status": factory.set_status(project_id, args.to, args.actor, authorize=authorize)}
+
+    if contract.project != project_id:
+        raise ValueError("JOB project does not match the branch")
+    for path in (registry_path, f"{prefix}/PROJECT.json", f"{prefix}/state/lifecycle.json"):
+        branch_read(path)
+    manifest = factory.validate(project_id)
+    if contract.integrator != manifest.integrator:
+        raise ValueError("JOB integrator does not match the project branch integrator")
+
+    if args.command == "task" and args.action in {"list", "ready"}:
+        store = TaskStore(factory, project_id, authorize_read=branch_read)
+        branch_read(store.path)
+        work = store.list() if args.action == "list" else store.ready(approvals=contract.approval_gates)
+        return [_work_output(item) for item in work]
+
+    if args.command == "checkpoint" and args.action == "resume":
+        if contract.scope != args.scope:
+            raise ValueError("JOB scope does not match the checkpoint")
+        checkpoint = CheckpointStore(factory, project_id, authorize_read=branch_read)
+        return checkpoint.resume(args.scope, args.checkpoint)
+
+    def authorize(path):
+        _authorize_write(contract, path, args.gate)
+
+    if args.command == "checkpoint":
+        if contract.scope != args.scope:
+            raise ValueError("JOB scope does not match the checkpoint")
+        for path in args.file:
+            branch_read(f"{prefix}/{branch_relative(path)}")
+        return CheckpointStore(factory, project_id, authorize=authorize,
+                               authorize_read=branch_read).create(
+            args.scope, summary=args.summary, files=args.file, task_id=args.task,
+            work_package_id=args.package, pending=args.pending, completed=args.completed,
+            blocked=args.blocked, memory_pointers=args.memory_pointer,
+        )
+
+    store = TaskStore(factory, project_id, authorize=authorize, authorize_read=branch_read)
+    for path in (store.path, store.path + ".tmp", store.lock):
+        authorize(path)
+        branch_read(path)
+    if args.action == "add":
+        if args.integrator != contract.integrator:
+            raise ValueError("work integrator must match the JOB integrator")
+        if any(gate not in contract.approval_gates for gate in args.approval_gate):
+            raise ValueError("work approval gate is not declared by the JOB")
+        for path in args.read:
+            branch_read(f"{prefix}/{branch_relative(path)}")
+        for path in args.write:
+            authorize(f"{prefix}/{branch_relative(path)}")
+        details = dict(
+            project_id=project_id, task_id=args.task_id, objective=args.objective,
+            owner=args.owner, integrator=args.integrator, dependencies=args.depends_on,
+            allowed_reads=args.read, allowed_writes=args.write, approval_gates=args.approval_gate,
+            acceptance_criteria=args.accept, risk=args.risk,
+        )
+        item = WorkPackage(package_id=args.package, **details) if args.package else Task(**details)
+        return _work_output(store.add(item))
+
+    item = next((record for record in store.list() if record.id == args.task_id), None)
+    if item is None or item.integrator != contract.integrator:
+        raise ValueError("work ID or integrator does not match the JOB")
+
+    if args.action == "integrate":
+        promotion = _mapping(args.promote)
+        for source, destination in promotion.items():
+            branch_read(f"{prefix}/{evidence_path(source)}")
+            authorize(f"{prefix}/{branch_relative(destination)}")
+        updated = store.integrate(
+            args.task_id, args.actor, promotion, approvals=contract.approval_gates,
+            authorize_read=branch_read,
+        )
+        return _work_output(updated)
+
+    if args.to in {"CLAIMED", "IN_PROGRESS", "REVIEW", "ACCEPTED"}:
+        for path in item.allowed_writes:
+            authorize(f"{prefix}/{path}")
+    evidence = []
+    for value in args.evidence:
+        path = evidence_path(value)
+        branch_read(f"{prefix}/{path}")
+        if not within(path, item.allowed_reads + item.allowed_writes):
+            raise ValueError("evidence is outside the work allowlist")
+        evidence.append(FileEvidence(path, file_hash(factory.resolve_project_path(project_id, path))))
+    updated = store.transition(
+        args.task_id, args.to, args.actor, approvals=contract.approval_gates,
+        evidence=evidence, lease_seconds=args.lease_seconds,
+        authorize_read=branch_read,
+    )
+    return _work_output(updated)
+
+def dispatch(args):
+    command = args.command
+    if command in {"project", "task", "checkpoint"}:
+        return _project_dispatch(args), 0
+    if hasattr(args, "registry"):
+        index_path = _registry_path(args.registry)
+    if command == "build-registry":
+        if LAYOUT.mode == "oss":
+            return {"path": index_path, "counts": catalog.write_oss_registry(ROOT, index_path)}, 0
+        if not args.job or not args.gate:
+            raise ValueError("build-registry requires --job and --gate")
+        contract = _job(args.job)
+        if contract.project != "PROJECT-WORKBENCH":
+            raise ValueError("shared Skill registry mutation requires a parent Project Workbench JOB")
+        _authorize_write(contract, index_path, args.gate)
+        return {"path":index_path, "counts":catalog.write_registry(ROOT,index_path)}, 0
+    if command == "validate":
+        if LAYOUT.mode == "oss":
+            inventory(ROOT, include_local=not args.portable)
+            return {
+                "path": index_path,
+                "mode": "oss-portable" if args.portable else "oss",
+                "counts": catalog.validate_oss(ROOT, index_path),
+                "status": "PASS",
+            }, 0
+        if args.portable:
+            inventory(ROOT, include_local=False)
+            return {
+                "path": index_path,
+                "mode": "portable",
+                "counts": catalog.validate_portable(ROOT, index_path),
+                "status": "PASS",
+            }, 0
+        inventory(ROOT)
+        return {"path": index_path, "mode": "full", "counts": catalog.validate(ROOT, index_path), "status": "PASS"}, 0
+    if command in {"host","capability"}:
+        host = adapter(args.host)
+        if command == "host":
+            return asdict(host), 0
+        return {"host":args.host, "name":args.name, "status":host.capability(args.name), "evidence":host.evidence}, 0
+    if command == "inventory":
+        return inventory(ROOT)[args.kind], 0
+    if command == "ledger":
+        return _ledger(args, index_path)
+    if command == "verify":
+        return _verify(args)
+    if command == "eval":
+        suite = unittest.defaultTestLoader.discover(str(ROOT / LAYOUT.tests_dir))
+        result = unittest.TextTestRunner(stream=sys.stderr, verbosity=2).run(suite)
+        return {"tests":result.testsRun, "failures":len(result.failures), "errors":len(result.errors),
+                "skipped":len(result.skipped), "status":"PASS" if result.wasSuccessful() else "FAIL"}, int(not result.wasSuccessful())
+    if command == "doctor":
+        report = run_doctor(ROOT)
+        return report, 0 if report["status"] == "PASS" else 3
+    if command == "verify-core":
+        report = verify_core(
+            ROOT,
+            portable=args.portable,
+            check_bridges=args.check_bridges,
+            check_diff=args.check_diff,
+            allow_locked_job=args.allow_locked_job,
+            skip_tests=args.skip_tests,
+        )
+        return report, 0 if report["status"] == "PASS" else 3
+    if command == "lint":
+        report = lint(
+            ROOT,
+            check_bridges=args.check_bridges,
+            check_diff=args.check_diff,
+            allow_locked_job=args.allow_locked_job,
+        )
+        return report, 0 if report["status"] == "PASS" else 3
+    if command == "skills-sync":
+        if args.list or not args.source:
+            return list_curated_sources(ROOT), 0
+        return sync_curated_source(ROOT, args.source, dry_run=args.dry_run), 0
+    if command == "sync-capabilities":
+        if not args.dry_run:
+            if not args.job or not args.gate:
+                raise ValueError("sync-capabilities write mode requires --job and --gate (or pass --dry-run)")
+            contract = _job(args.job)
+            if contract.project != "PROJECT-WORKBENCH":
+                raise ValueError("capability registry mutation requires a parent Project Workbench JOB")
+            _authorize_write(contract, f"{LAYOUT.config_dir}/mcp_registry.local.json", args.gate)
+            _authorize_write(contract, f"{LAYOUT.config_dir}/cli_registry.local.json", args.gate)
+        return sync_capabilities(ROOT, dry_run=args.dry_run, target="local"), 0
+    index = _index(index_path)
+    contract = _job(args.job) if args.job else None
+    if command == "load":
+        item = _selection(index, args.skill_id, args.host)
+        return load(ROOT, item, approved_roots=APPROVED_LOAD_ROOTS, contract=contract, references=args.ref), 0
+    if command == "workflow":
+        return _workflow(args, index, contract)
+    ctx = _routing_context()
+    return route(index, args.query, host=args.host, secondary=args.secondary, supporting=_mapping(args.support),
+                 contract=contract, project_scope=args.project_scope, include_cold=args.include_cold, **ctx), 0
+
+def main():
+    args = parser().parse_args()
+    sys.stdout.reconfigure(encoding="utf-8")
+    sys.stderr.reconfigure(encoding="utf-8")
+    try:
+        result, code = dispatch(args)
+    except (OSError, ValueError, TypeError, KeyError) as exc:
+        print(f"workbench_core: {exc}", file=sys.stderr)
+        return 2
+    view = _public(result, include_bytes=args.json)
+    if args.json:
+        sys.stdout.write(json_bytes(view).decode("utf-8"))
+    else:
+        pprint(view, sort_dicts=False)
+    return code

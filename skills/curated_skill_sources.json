@@ -1,0 +1,84 @@
+{
+  "schema_version": 1,
+  "sources": [
+    {
+      "id": "obra-superpowers",
+      "repo": "obra/superpowers",
+      "url": "https://github.com/obra/superpowers",
+      "ref": "main",
+      "license": "MIT",
+      "vendored": true,
+      "notes": "14 core engineering workflow skills vendored under skills/third-party/obra-superpowers/.",
+      "commit": "22f0b463e7a5e579904dd6211a520321035526f7"
+    },
+    {
+      "id": "mattpocock-skills",
+      "repo": "mattpocock/skills",
+      "url": "https://github.com/mattpocock/skills",
+      "ref": "main",
+      "license": "MIT",
+      "vendored": true,
+      "notes": "14 engineering and productivity skills vendored under skills/third-party/mattpocock-skills/.",
+      "commit": "fe3b143d813e0d9f0b22531e4e4c5f239745d643"
+    },
+    {
+      "id": "everything-claude-code",
+      "repo": "affaan-m/everything-claude-code",
+      "url": "https://github.com/affaan-m/everything-claude-code",
+      "ref": "main",
+      "license": "MIT",
+      "vendored": true,
+      "notes": "20 harness, regression, git, and Python skills vendored under skills/third-party/everything-claude-code/.",
+      "commit": "4adeee6732a12d1540f49a4d50a38ce8c97f9a53"
+    },
+    {
+      "id": "context-engineering-skills",
+      "repo": "muratcankoylan/Agent-Skills-for-Context-Engineering",
+      "url": "https://github.com/muratcankoylan/Agent-Skills-for-Context-Engineering",
+      "ref": "main",
+      "license": "MIT",
+      "vendored": true,
+      "notes": "11 context engineering and multi-agent skills vendored under skills/third-party/context-engineering-skills/.",
+      "commit": "9f062cad10b9d2d46c0aa4206b025be6bb5a85b1"
+    },
+    {
+      "id": "awesome-copilot",
+      "repo": "github/awesome-copilot",
+      "url": "https://github.com/github/awesome-copilot",
+      "ref": "main",
+      "license": "MIT",
+      "vendored": true,
+      "notes": "2 documentation hygiene skills vendored under skills/third-party/awesome-copilot/.",
+      "commit": "248b8a4c2574212218cf6b219c9d8c6eca1eefca"
+    },
+    {
+      "id": "poka-yoke",
+      "repo": "rainmanjam/poka-yoke",
+      "url": "https://github.com/rainmanjam/poka-yoke",
+      "ref": "main",
+      "license": "MIT",
+      "vendored": true,
+      "notes": "Mistake-proofing design skill vendored under skills/third-party/poka-yoke/.",
+      "commit": "726a575e3d48d07d908abfcbb192cae09671fff2"
+    },
+    {
+      "id": "anthropic-skills",
+      "repo": "anthropics/skills",
+      "url": "https://github.com/anthropics/skills",
+      "ref": "main",
+      "license": "Apache-2.0",
+      "vendored": true,
+      "notes": "2 skills (mcp-builder, skill-creator) vendored under skills/third-party/anthropic-skills/.",
+      "commit": "6e83444ffacecd38b93d1be8381967de84a427f6"
+    },
+    {
+      "id": "basic-memory",
+      "repo": "basicmachines-co/basic-memory",
+      "url": "https://github.com/basicmachines-co/basic-memory",
+      "ref": "main",
+      "license": "AGPL-3.0",
+      "vendored": false,
+      "notes": "Optional AGPL-3.0 external tool; never vendored into MIT repo. Install locally only if AGPL terms fit your project."
+    }
+  ]
+}

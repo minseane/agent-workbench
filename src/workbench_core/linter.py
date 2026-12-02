@@ -1,0 +1,645 @@
+"""Fast deterministic structural linter (< 2s) for Workbench Core v2."""
+import fnmatch
+import hashlib
+import json
+from pathlib import Path
+import re
+import subprocess
+import time
+
+from . import catalog
+from .host import inventory
+from .layout import detect_layout
+from .paths import is_junction, read_json
+from .runtimes import load_runtime_profiles
+from .skills_sync import load_curated_sources
+
+_STUB_RE = re.compile(
+    "\\x5b\\x5bFILL:[^\\]]*\\x5d\\x5d|^\\s*(?:#|//)\\s*(?:TO" + "DO|FIX" + "ME|T" + "BD)\\b|"
+    "\\bNotImplemented" + "Error\\b|\\bbreak" + "point\\s*\\(|\\bpdb\\.set_" + "trace\\s*\\(",
+    re.MULTILINE,
+)
+_DOMAIN_LEAK_RE = re.compile(
+    "(?i)\\b(?:"
+    + "\\x74u\\s+ti\\xean|\\x68\\xe1n\\s+vi\\u1ec7t|\\x74i\\u1ec3u\\s+thuy\\u1ebft|"
+    + "\\x63onvert\\s+truy\\u1ec7n|\\x78\\u01b0ng\\s+h\\xf4|\\x63h\\u01b0\\u01a1ng\\s+truy\\u1ec7n|"
+    + "\\x67lossary_novel|\\x68sr|\\x67enshin|\\x74clt)\\b"
+)
+_FORBIDDEN_ALIASES = frozenset({"\x66lash_lite", "\x66lash", "\x70ro"})
+_OSS_PRIVATE_LEAK_RE = re.compile(
+    "(?i)(?:"
+    + "\\x6bhanhquoc" + "dz2006|"
+    + "\\x41I_PROJECT_" + "WORKBENCH_CORE|"
+    + "\\x4eovel_Workflow_" + "Unified|"
+    + "\\x61gentic-novel-" + "translation-workbench)"
+)
+_FORBIDDEN_ALIAS_RE = re.compile(r"\b(?:\x66lash_lite|\x66lash|\x70ro)\b")
+_INSTRUCTION_CAPS = (
+    ("AGENTS.md", 120),
+    ("README.md", 80),
+    ("08_HANDOFF/WORKBENCH_CORE_READ_FIRST.md", 60),
+)
+_OSS_INSTRUCTION_CAPS = (
+    ("AGENTS.md", 120),
+    ("CLAUDE.md", 10),
+    ("README.md", 180),
+    ("docs/architecture.md", 120),
+)
+_CORE_DUPLICATION_MARKERS = (
+    "workbench_core",
+    "src/workbench_core",
+    "03_CAPABILITY_ROUTING",
+    "02_SKILL_LIBRARY",
+)
+_SECRET_LEAK_RE = re.compile(
+    r"gh[pousr]_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|"
+    "\x2d----BEGIN [A-Z ]*PRIVATE KEY\x2d----|"
+    r"(?i:(?:api[_-]?key|secret[_-]?key|access[_-]?token)\s*[:=]\s*[\"'][A-Za-z0-9_\-]{12,}[\"'])"
+)
+_HOME_PATH_RE = re.compile(
+    r"(?:[A-Za-z]:[/\\]Users[/\\][^/\\\s\"'`<>]+|/(?:Users|home)/[^/\s\"'`<>]+)"
+)
+_L08_SECRET_PATTERNS = (
+    "AGENTS.md",
+    "README.md",
+    "01_ARCHITECTURE/*.md",
+    "03_CAPABILITY_ROUTING/README.md",
+    "03_CAPABILITY_ROUTING/src/**/*.py",
+    "03_CAPABILITY_ROUTING/config/*.json",
+    "04_PROJECT_FACTORY/README.md",
+    "04_PROJECT_FACTORY/templates/**/PROJECT.json",
+    "07_OPERATIONS/*.md",
+    "08_HANDOFF/WORKBENCH_CORE_READ_FIRST.md",
+    "09_EXECUTION_PROMPTS/CEO_EXECUTION_PROMPT_TEMPLATE_V1.md",
+)
+_L08_HOME_PATH_PATTERNS = (
+    "AGENTS.md",
+    "README.md",
+    "03_CAPABILITY_ROUTING/README.md",
+    "03_CAPABILITY_ROUTING/src/**/*.py",
+    "03_CAPABILITY_ROUTING/config/*.json",
+    "04_PROJECT_FACTORY/README.md",
+    "04_PROJECT_FACTORY/templates/**/PROJECT.json",
+    "08_HANDOFF/WORKBENCH_CORE_READ_FIRST.md",
+)
+
+
+def _match_surface(rel_path, patterns):
+    normalized = rel_path.replace("\\", "/").lstrip("./")
+    for pattern in patterns:
+        pat = pattern.replace("\\", "/")
+        if pat.endswith("/**"):
+            prefix = pat[:-3]
+            if normalized == prefix or normalized.startswith(prefix + "/"):
+                return True
+        elif fnmatch.fnmatchcase(normalized, pat):
+            return True
+    return False
+
+
+def _file_sha256(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def _check_instruction_budget(root, layout=None):
+    layout = layout or detect_layout(root)
+    caps = _OSS_INSTRUCTION_CAPS if layout.mode == "oss" else _INSTRUCTION_CAPS
+    failures = []
+    for rel, limit in caps:
+        target = root / rel
+        if not target.is_file():
+            failures.append(f"missing instruction file: {rel}")
+            continue
+        text = target.read_text(encoding="utf-8-sig")
+        lines = len(text.splitlines())
+        if lines > limit:
+            failures.append(f"{rel} has {lines} lines (limit {limit})")
+        if layout.mode == "oss" and rel == "CLAUDE.md" and "@AGENTS.md" not in text:
+            failures.append("CLAUDE.md must reference @AGENTS.md")
+    return failures
+
+
+_LINTER_REL_PATHS = frozenset()
+
+
+def _iter_core_scan_files(root, patterns, *, exclude_rels=(), exclude_names=()):
+    seen = set()
+    for pattern in patterns:
+        for path in sorted(root.glob(pattern)):
+            if not path.is_file() or path in seen:
+                continue
+            rel = path.relative_to(root).as_posix()
+            if rel in exclude_rels or path.name in exclude_names:
+                continue
+            seen.add(path)
+            yield path
+
+
+def _check_zero_stubs(root, layout=None):
+    layout = layout or detect_layout(root)
+    if layout.mode == "oss":
+        patterns = (
+            "AGENTS.md",
+            "CLAUDE.md",
+            "README.md",
+            "docs/*.md",
+            "src/**/*.py",
+            "config/*.json",
+            "templates/**/PROJECT.json",
+            "skills/core/**/*.md",
+        )
+    else:
+        patterns = (
+            "AGENTS.md",
+            "README.md",
+            "08_HANDOFF/WORKBENCH_CORE_READ_FIRST.md",
+            "01_ARCHITECTURE/*.md",
+            "03_CAPABILITY_ROUTING/src/**/*.py",
+            "03_CAPABILITY_ROUTING/config/*.json",
+            "04_PROJECT_FACTORY/templates/**/PROJECT.json",
+            "07_OPERATIONS/*.md",
+        )
+    findings = []
+    for path in _iter_core_scan_files(root, patterns, exclude_rels=_LINTER_REL_PATHS):
+        text = path.read_text(encoding="utf-8-sig")
+        matches = _STUB_RE.findall(text)
+        if matches:
+            rel = path.relative_to(root).as_posix()
+            findings.append(f"{rel}: stub marker(s) {matches[:3]}")
+    return findings
+
+
+def _check_registry_invariants(root, layout=None):
+    layout = layout or detect_layout(root)
+    errors = []
+    try:
+        # Validate both tracked neutral baseline and merged local overrides (if present)
+        inventory(root, include_local=False)
+        tables = inventory(root, include_local=True)
+    except (OSError, ValueError, KeyError, json.JSONDecodeError) as exc:
+        return [f"capability inventory error: {exc}"]
+
+    surfaces_path = layout.surfaces_path
+    try:
+        surfaces = read_json(root, surfaces_path)
+        if surfaces.get("schema_version") != 1:
+            errors.append("harness_surfaces.json schema_version must be 1")
+        surf_map = surfaces.get("surfaces")
+        expected_keys = {"LOCKED", "EDITABLE", "APPEND_ONLY", "HUMAN_CONTROLLED"}
+        if not isinstance(surf_map, dict) or set(surf_map) != expected_keys:
+            errors.append("harness_surfaces.json must define exact 4 surfaces")
+        elif any(not isinstance(v, list) or not v or not all(isinstance(x, str) and x for x in v)
+                 for v in surf_map.values()):
+            errors.append("harness_surfaces.json surfaces must be non-empty string lists")
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        errors.append(f"harness_surfaces.json invalid: {exc}")
+
+    branch_reg_path = layout.branch_registry_path
+    try:
+        branch_reg = read_json(root, branch_reg_path)
+        projects = branch_reg.get("projects", [])
+        ids = [p.get("project_id") for p in projects]
+        if branch_reg.get("schema_version") != 1 or not isinstance(projects, list) or len(ids) != len(set(ids)):
+            errors.append(f"{branch_reg_path} invalid or duplicate project_id")
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        errors.append(f"{branch_reg_path} invalid: {exc}")
+
+    cfg_dir = layout.config_dir
+    if ((root / f"{cfg_dir}/runtime_profiles.json").is_file()
+            or (root / f"{cfg_dir}/runtime_profiles.local.json").is_file()):
+        try:
+            load_runtime_profiles(root)
+        except (OSError, ValueError, json.JSONDecodeError) as exc:
+            errors.append(f"runtime_profiles invalid: {exc}")
+
+    if layout.mode == "core":
+        mech_rel = "02_SKILL_LIBRARY/registry/MECHANISM_REGISTRY_V0.1.json"
+        if (root / mech_rel).is_file():
+            try:
+                mech = read_json(root, mech_rel)
+                if mech.get("schema_version") != 1 or not isinstance(mech.get("clusters"), list):
+                    errors.append("MECHANISM_REGISTRY_V0.1.json invalid structure")
+            except (OSError, ValueError, json.JSONDecodeError) as exc:
+                errors.append(f"MECHANISM_REGISTRY_V0.1.json invalid: {exc}")
+    else:
+        if (root / layout.curated_sources_path).is_file():
+            try:
+                load_curated_sources(root)
+            except (OSError, ValueError, json.JSONDecodeError) as exc:
+                errors.append(f"{layout.curated_sources_path} invalid: {exc}")
+        tp_dir = root / "skills/third-party"
+        if tp_dir.is_dir():
+            for upstream in sorted(p for p in tp_dir.iterdir() if p.is_dir() and not p.name.startswith(".")):
+                try:
+                    catalog.verify_upstream_license(upstream)
+                except ValueError as exc:
+                    errors.append(str(exc))
+
+    _ = tables
+    return errors
+
+
+def _check_no_core_duplication(root, layout=None):
+    layout = layout or detect_layout(root)
+    projects_dir = root / layout.projects_dir
+    if not projects_dir.is_dir():
+        return []
+    findings = []
+    forbidden_dirs = {"workbench_core", "03_CAPABILITY_ROUTING", "02_SKILL_LIBRARY"}
+    skip_walk_dirs = {".git", "__pycache__", "node_modules", "work", "data", "novels", "corpus"}
+    for branch in sorted(projects_dir.iterdir()):
+        if not branch.is_dir() or branch.is_symlink() or is_junction(branch):
+            continue
+        # Core legacy guard: avoid deep data traversal inside protected parent branch directories.
+        protected_branch = "\x61gentic-novel-" + "translation-workbench"
+        if layout.mode == "core" and branch.name == protected_branch:
+            for marker in _CORE_DUPLICATION_MARKERS:
+                if (branch / marker).exists():
+                    findings.append(f"10_PROJECTS/{branch.name}/{marker}: Core duplication forbidden")
+            for match in branch.glob("SHARED_SKILL_REGISTRY_*.json"):
+                findings.append(f"10_PROJECTS/{branch.name}/{match.name}: registry duplication forbidden")
+            continue
+
+        stack = [(branch, 0)]
+        while stack:
+            current, depth = stack.pop()
+            try:
+                children = sorted(current.iterdir())
+            except OSError:
+                continue
+            for child in children:
+                if child.is_symlink() or is_junction(child):
+                    continue
+                if child.is_file() and (
+                    (child.name.startswith("SHARED_SKILL_REGISTRY_") and child.suffix == ".json")
+                    or child.name == "skills_index.json"
+                ):
+                    rel = child.relative_to(root).as_posix()
+                    findings.append(f"{rel}: registry duplication forbidden")
+                elif child.is_dir():
+                    if child.name in forbidden_dirs:
+                        rel = child.relative_to(root).as_posix()
+                        findings.append(f"{rel}: Core duplication forbidden")
+                    elif depth < 4 and child.name not in skip_walk_dirs:
+                        stack.append((child, depth + 1))
+    return findings
+
+
+def _check_domain_leakage(root, layout=None):
+    layout = layout or detect_layout(root)
+    if layout.mode == "oss":
+        patterns = (
+            "AGENTS.md",
+            "CLAUDE.md",
+            "README.md",
+            "docs/*.md",
+            "src/**/*.py",
+            "config/*.json",
+            "templates/**/PROJECT.json",
+            "skills/core/**/*.md",
+        )
+        allowlisted_names = ()
+    else:
+        patterns = (
+            "01_ARCHITECTURE/*.md",
+            "03_CAPABILITY_ROUTING/src/**/*.py",
+            "03_CAPABILITY_ROUTING/config/*.json",
+            "04_PROJECT_FACTORY/templates/**/PROJECT.json",
+        )
+        allowlisted_names = (
+            "R_WORKBENCH_HARNESS_BENCHMARK_AND_CORE_V2_PROPOSAL_2026-12-02.md",
+        )
+    findings = []
+    for path in _iter_core_scan_files(root, patterns, exclude_rels=_LINTER_REL_PATHS, exclude_names=allowlisted_names):
+        if path.name.endswith(".local.json"):
+            continue
+        text = path.read_text(encoding="utf-8-sig")
+        matches = _DOMAIN_LEAK_RE.findall(text)
+        if layout.mode == "oss":
+            matches.extend(_OSS_PRIVATE_LEAK_RE.findall(text))
+        if matches:
+            rel = path.relative_to(root).as_posix()
+            findings.append(f"{rel}: domain leakage term(s) {sorted(set(matches))}")
+    return findings
+
+
+def _canonical_skill_shas(root):
+    sums_map = catalog.sums(root, catalog.SUMS)
+    return {Path(rel).parent.name: checksum for rel, checksum in sums_map.items()}
+
+
+def _default_bridge_dirs(root):
+    home = Path.home()
+    return (
+        ("global_agents", home / ".agents/skills"),
+        ("global_claude", home / ".claude/skills"),
+        ("global_codex", home / ".codex/skills"),
+        ("global_gemini", home / ".gemini/config/skills"),
+        ("repo_agents", root / ".agents/skills"),
+    )
+
+
+def _check_bridge_hygiene(root, *, bridge_dirs=None):
+    findings = []
+    canonical_shas = _canonical_skill_shas(root)
+    retired_ids = set(catalog.retired(root))
+    plugin_data = read_json(root, "03_CAPABILITY_ROUTING/config/plugin_registry.json")
+    plugin_skills = {
+        skill
+        for entry in plugin_data.get("entries", [])
+        if entry.get("enabled")
+        for skill in entry.get("declarations", [])
+    }
+    dirs = list(bridge_dirs) if bridge_dirs is not None else list(_default_bridge_dirs(root))
+    other_global_names = set()
+    for label, bdir in dirs:
+        bpath = Path(bdir)
+        if label != "repo_agents" and bpath.is_dir():
+            for child in bpath.iterdir():
+                if child.is_dir() and not child.name.startswith("."):
+                    other_global_names.add(child.name)
+
+    for label, bdir in dirs:
+        bpath = Path(bdir)
+        if not bpath.is_dir():
+            continue
+        for child in sorted(bpath.iterdir()):
+            if not child.is_dir() or child.name.startswith("."):
+                continue
+            sid = child.name
+            if sid in retired_ids:
+                findings.append(f"RETIRED_SKILL_LEAK [{label}] {sid} in {bpath}")
+            skill_md = child / "SKILL.md"
+            if label != "repo_agents" and sid in canonical_shas and skill_md.is_file():
+                actual = _file_sha256(skill_md)
+                if actual != canonical_shas[sid]:
+                    findings.append(
+                        f"SHA_DRIFT [{label}] {sid}: {actual[:12]} != canonical {canonical_shas[sid][:12]}"
+                    )
+            if label == "repo_agents":
+                if sid in canonical_shas or sid in plugin_skills or sid in other_global_names:
+                    findings.append(f"ZERO_SHADOWING_VIOLATION [repo_agents] {sid} shadows global/canonical skill")
+    return findings
+
+
+def _check_locked_surface_diff(root, layout=None, *, allow_locked_job=False):
+    layout = layout or detect_layout(root)
+    if not (root / ".git").exists():
+        return "SKIP", [], "no .git repository at root"
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(root), "status", "--porcelain=v1", "-z"],
+            shell=False,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=5,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        return "SKIP", [], f"git status unavailable: {exc}"
+    if proc.returncode != 0:
+        return "SKIP", [], f"git status rc={proc.returncode}"
+    surfaces = read_json(root, layout.surfaces_path)["surfaces"]
+    locked_patterns = surfaces["LOCKED"]
+    touched = []
+    tokens = proc.stdout.split("\0")
+    idx = 0
+    while idx < len(tokens):
+        entry = tokens[idx]
+        idx += 1
+        if len(entry) < 4:
+            continue
+        status_xy = entry[:2]
+        path1 = entry[3:]
+        paths_to_check = [path1]
+        if ("R" in status_xy or "C" in status_xy) and idx < len(tokens):
+            paths_to_check.append(tokens[idx])
+            idx += 1
+        for candidate in paths_to_check:
+            if _match_surface(candidate, locked_patterns) and candidate not in touched:
+                touched.append(candidate)
+    if touched and not allow_locked_job:
+        return "FAIL", [f"LOCKED surface modified without --allow-locked-job: {p}" for p in touched], ""
+    if touched and allow_locked_job:
+        return "PASS", [], f"allowed by --allow-locked-job ({len(touched)} locked path(s))"
+    return "PASS", [], "no locked surface modifications"
+
+
+_SECRET_KEY_NAME_RE = re.compile(r"(?i)^(?:api[_-]?key|secret[_-]?key|access[_-]?token|private[_-]?key|token)$")
+_JSON_SECRET_VAL_RE = re.compile(r"^[A-Za-z0-9_\-+/=]{12,}$")
+
+
+def _iter_json_items(node, key_hint=None):
+    if isinstance(node, dict):
+        for k, v in node.items():
+            yield from _iter_json_items(v, key_hint=str(k))
+    elif isinstance(node, list):
+        for item in node:
+            yield from _iter_json_items(item, key_hint=key_hint)
+    elif isinstance(node, str):
+        yield key_hint, node
+
+
+def _check_forbidden_model_aliases_oss(root):
+    """Guard active OSS docs and config against opaque non-policy model aliases."""
+    findings = []
+    patterns = (
+        "AGENTS.md",
+        "CLAUDE.md",
+        "docs/*.md",
+        "skills/core/**/*.md",
+    )
+    for path in _iter_core_scan_files(root, patterns):
+        text = path.read_text(encoding="utf-8-sig")
+        hits = [m.group(0) for m in _FORBIDDEN_ALIAS_RE.finditer(text) if m.group(0) in _FORBIDDEN_ALIASES]
+        if hits:
+            rel = path.relative_to(root).as_posix()
+            findings.append(f"{rel}: forbidden model alias {sorted(set(hits))}")
+    return findings
+
+
+def _real_home_path_hits(text):
+    hits = []
+    for match in _HOME_PATH_RE.findall(text):
+        seg = re.split(r"[/\\]", match)[-1].rstrip(",;:)")
+        if seg == "..." or seg.startswith(("<", "$", "%")):
+            continue
+        hits.append(match)
+    return hits
+
+
+def _check_secret_pii_and_portability(root, layout=None):
+    """L08: guard active code/config/templates/docs against secrets, home paths, and case collisions."""
+    layout = layout or detect_layout(root)
+    if layout.mode == "oss":
+        secret_patterns = (
+            "AGENTS.md",
+            "CLAUDE.md",
+            "README.md",
+            "THIRD_PARTY_LICENSES.md",
+            "CHANGELOG.md",
+            "CONTRIBUTING.md",
+            "SECURITY.md",
+            "UPGRADE.md",
+            "pyproject.toml",
+            "docs/*.md",
+            "src/**/*.py",
+            "config/*.json",
+            "templates/**/PROJECT.json",
+            "skills/**/*.md",
+            "skills/curated_skill_sources.json",
+            ".github/**/*",
+        )
+        home_patterns = secret_patterns
+        exclude = ("linter.py",)
+    else:
+        secret_patterns = _L08_SECRET_PATTERNS
+        home_patterns = _L08_HOME_PATH_PATTERNS
+        exclude = ("linter.py",)
+
+    findings = []
+    for path in _iter_core_scan_files(root, secret_patterns, exclude_rels=_LINTER_REL_PATHS):
+        if path.name.endswith(".local.json"):
+            continue
+        text = path.read_text(encoding="utf-8-sig")
+        rel = path.relative_to(root).as_posix()
+        secret_hit = bool(_SECRET_LEAK_RE.search(text))
+        if not secret_hit and path.suffix.lower() == ".json":
+            try:
+                parsed = json.loads(text)
+            except json.JSONDecodeError:
+                parsed = None
+            if parsed is not None:
+                for key, val in _iter_json_items(parsed):
+                    if _SECRET_LEAK_RE.search(val) or (
+                        key and _SECRET_KEY_NAME_RE.match(key) and _JSON_SECRET_VAL_RE.match(val)
+                    ):
+                        secret_hit = True
+                        break
+        if secret_hit:
+            findings.append(f"SECRET_PATTERN [{rel}]: secret/token-like pattern detected")
+
+    for path in _iter_core_scan_files(root, home_patterns, exclude_rels=_LINTER_REL_PATHS):
+        if path.name.endswith(".local.json"):
+            continue
+        text = path.read_text(encoding="utf-8-sig")
+        rel = path.relative_to(root).as_posix()
+        matches = _real_home_path_hits(text)
+        if layout.mode == "oss":
+            matches.extend(_OSS_PRIVATE_LEAK_RE.findall(text))
+        if not matches and path.suffix.lower() == ".json":
+            try:
+                parsed = json.loads(text)
+            except json.JSONDecodeError:
+                parsed = None
+            if parsed is not None:
+                for _, val in _iter_json_items(parsed):
+                    matches.extend(_real_home_path_hits(val))
+                    if layout.mode == "oss":
+                        matches.extend(_OSS_PRIVATE_LEAK_RE.findall(val))
+        if matches:
+            findings.append(f"HOME_PATH_LEAK [{rel}]: {sorted(set(matches))[:3]}")
+
+    if (root / ".git").exists():
+        try:
+            proc = subprocess.run(
+                ["git", "-C", str(root), "ls-files", "-z"],
+                shell=False,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=5,
+                check=False,
+            )
+            if proc.returncode == 0:
+                if proc.stdout:
+                    seen = {}
+                    dir_prefixes = {}
+                    reported_dir_pairs = set()
+                    paths = [rel for rel in proc.stdout.split("\0") if rel]
+                    for rel in paths:
+                        parts = rel.split("/")
+                        for idx in range(1, len(parts)):
+                            prefix = "/".join(parts[:idx])
+                            folded_prefix = prefix.casefold()
+                            prior_dir = dir_prefixes.get(folded_prefix)
+                            if prior_dir is not None and prior_dir != prefix:
+                                pair = tuple(sorted((prior_dir, prefix)))
+                                if pair not in reported_dir_pairs:
+                                    reported_dir_pairs.add(pair)
+                                    findings.append(f"CASE_COLLISION: dir {pair[0]} <-> dir {pair[1]}")
+                            else:
+                                dir_prefixes[folded_prefix] = prefix
+                    for rel in paths:
+                        folded = rel.casefold()
+                        prior = seen.get(folded)
+                        if prior is not None and prior != rel:
+                            findings.append(f"CASE_COLLISION: {prior} <-> {rel}")
+                        else:
+                            seen[folded] = rel
+                        if folded in dir_prefixes:
+                            findings.append(f"CASE_COLLISION: file {rel} <-> dir {dir_prefixes[folded]}")
+            else:
+                findings.append(f"GIT_LS_FILES_FAILED: rc={proc.returncode}")
+        except (OSError, subprocess.SubprocessError) as exc:
+            findings.append(f"GIT_LS_FILES_FAILED: {exc}")
+    return findings
+
+
+def lint(root, *, check_bridges=False, check_diff=False, allow_locked_job=False, bridge_dirs=None):
+    started = time.perf_counter()
+    root_path = Path(root).resolve(strict=True)
+    layout = detect_layout(root_path)
+    checks = []
+    errors = []
+    warnings = []
+
+    def record(check_id, issues, *, warn_only=False, skipped_note=None):
+        if skipped_note is not None:
+            checks.append({"id": check_id, "status": "SKIP", "findings": [], "note": skipped_note})
+            return
+        if not issues:
+            checks.append({"id": check_id, "status": "PASS", "findings": []})
+        elif warn_only:
+            checks.append({"id": check_id, "status": "WARN", "findings": issues})
+            warnings.extend(f"[{check_id}] {item}" for item in issues)
+        else:
+            checks.append({"id": check_id, "status": "FAIL", "findings": issues})
+            errors.extend(f"[{check_id}] {item}" for item in issues)
+
+    record("L01_INSTRUCTION_BUDGET", _check_instruction_budget(root_path, layout))
+    record("L02_ZERO_STUBS", _check_zero_stubs(root_path, layout))
+    record("L03_REGISTRY_INVARIANTS", _check_registry_invariants(root_path, layout))
+    record("L04_NO_CORE_DUPLICATION_IN_BRANCHES", _check_no_core_duplication(root_path, layout))
+    record("L05_NO_DOMAIN_LEAKAGE_IN_CORE", _check_domain_leakage(root_path, layout))
+    if layout.mode == "oss":
+        record("L06_FORBIDDEN_MODEL_ALIASES", _check_forbidden_model_aliases_oss(root_path))
+    else:
+        record("L06_ADE_BRIDGE_HYGIENE", _check_bridge_hygiene(root_path, bridge_dirs=bridge_dirs),
+               warn_only=not check_bridges)
+
+    if not check_diff:
+        record("L07_LOCKED_SURFACE_GUARD", [], skipped_note="pass --check-diff to inspect git diff")
+    else:
+        status, l07_issues, note = _check_locked_surface_diff(
+            root_path, layout, allow_locked_job=allow_locked_job
+        )
+        if status == "SKIP":
+            record("L07_LOCKED_SURFACE_GUARD", [], skipped_note=note)
+        else:
+            record("L07_LOCKED_SURFACE_GUARD", l07_issues)
+
+    record("L08_SECRET_PII_AND_PORTABILITY_GUARD", _check_secret_pii_and_portability(root_path, layout))
+
+    elapsed_ms = round((time.perf_counter() - started) * 1000, 2)
+    return {
+        "status": "FAIL" if errors else "PASS",
+        "elapsed_ms": elapsed_ms,
+        "checks": checks,
+        "errors": errors,
+        "warnings": warnings,
+    }

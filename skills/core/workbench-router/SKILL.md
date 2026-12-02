@@ -1,0 +1,16 @@
+---
+name: workbench-router
+description: Route a task to minimal verified Workbench skills and verify SHA-256 readback before execution. Use when starting structured engineering work, selecting minimal skills under a JOB contract, or verifying loaded skill integrity.
+license: MIT
+---
+
+# Workbench Router
+
+Select only the minimal active skills needed for a task and bind every read to verified SHA-256 checksums.
+
+## Workflow
+
+1. Run `python3 -m workbench_core --json doctor` to confirm `layout: "oss"`, clean `lint`, and healthy skill index.
+2. Browse `skills/registry/skills_catalog_compact.json` or route skills with `python3 -m workbench_core --json route "<query>"` (never load full `skills_index.json` into context).
+3. Load primary/supporting skills via `python3 -m workbench_core --json load <skill_id>` or `workflow` so `loader.py` confirms the SHA-256 digest matches `skills/registry/skills_index.json`.
+4. Keep workspace paths strictly within `workspaces/<project_id>/` using relative POSIX paths without symlinks.
