@@ -527,25 +527,36 @@ class AgentWorkbenchStarterTests(unittest.TestCase):
                     forbidden_side_effects=[], risk="low", constraints=[], acceptance_criteria=["ok"],
                     required_capabilities=[], approval_gates={}, integrator="lead",
                 )
-                pipe_rt = ChildPipeFixture(p_root, timeout=0.25)
-                pipe_rt.script = (
-                    "import subprocess, sys, time; "
-                    "subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(1.5)']); "
-                    "time.sleep(5)"
-                )
+                timeout_rt = ChildPipeFixture(p_root, timeout=3.0)
                 for stream_flag in (False, True):
+                    started = p_root / f"descendant-started-{stream_flag}"
+                    descendant_script = (
+                        "from pathlib import Path; import time; "
+                        f"Path({str(started)!r}).touch(); time.sleep(7)"
+                    )
+                    timeout_rt.script = (
+                        "import subprocess, sys, time; "
+                        f"subprocess.Popen([sys.executable, '-c', {descendant_script!r}], "
+                        f"cwd={str(p_root.parent)!r}); time.sleep(9)"
+                    )
                     t0 = time.monotonic()
                     with self.assertRaises(TimeoutError):
-                        pipe_rt.run("ping", cwd=p_root / "docs", contract=read_job, workspace_rel="docs", stream=stream_flag)
-                    self.assertLess(time.monotonic() - t0, 1.15, f"stream={stream_flag}")
-                pipe_rt.script = (
+                        timeout_rt.run("ping", cwd=p_root / "docs", contract=read_job,
+                                       workspace_rel="docs", stream=stream_flag)
+                    self.assertLess(time.monotonic() - t0, 5.0, f"stream={stream_flag}")
+                    self.assertTrue(started.is_file(), f"descendant missed startup before timeout, stream={stream_flag}")
+
+                capture_rt = ChildPipeFixture(p_root, timeout=5.0)
+                capture_rt.script = (
                     "import sys; sys.stdin.reconfigure(encoding='utf-8'); sys.stdout.reconfigure(encoding='utf-8'); "
                     "print('OK:' + sys.stdin.read() + ':✓'); sys.stderr.write('ERR\\n')"
                 )
-                ok_res = pipe_rt.run("xin chào", cwd=p_root / "docs", contract=read_job, workspace_rel="docs", stream=False)
-                self.assertEqual(ok_res.returncode, 0)
-                self.assertIn("OK:xin chào:✓", ok_res.stdout)
-                self.assertIn("ERR", ok_res.stderr)
+                for stream_flag in (False, True):
+                    ok_res = capture_rt.run("xin chào", cwd=p_root / "docs", contract=read_job,
+                                            workspace_rel="docs", stream=stream_flag)
+                    self.assertEqual(ok_res.returncode, 0)
+                    self.assertIn("OK:xin chào:✓", ok_res.stdout)
+                    self.assertIn("ERR", ok_res.stderr)
 
             # V12-01 (M11): all 4 malformed *.local.json overrides must pass portable verify_core (with real child test) and fail full
             (oss / "tests").mkdir(exist_ok=True)
