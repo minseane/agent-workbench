@@ -95,7 +95,8 @@ def _resolve_mechanism_tie(viable, query, mechanisms, lead, *, names=False, same
 
 
 def route(registry, query, *, host="codex", secondary=False, supporting=None, contract=None,
-          project_scope=None, include_cold=False, mechanisms=None, valid_scopes=None, scope_aliases=None):
+          project_scope=None, include_cold=False, mechanisms=None, valid_scopes=None,
+          scope_aliases=None, root=None):
     """Select/read-plan Skills without treating host-native invocation as local access.
 
     By default, Main, Secondary and Secondary Design are ranked together. The
@@ -103,7 +104,7 @@ def route(registry, query, *, host="codex", secondary=False, supporting=None, co
     callers. Host compatibility and dependency assessments are diagnostics;
     only capabilities explicitly required by the JOB contract are hard gates.
     """
-    runtime = adapter(host)
+    runtime = adapter(host, root=root)
     if project_scope is not None or include_cold:
         has_v2_meta = (
             registry.get("schema_version") == 2

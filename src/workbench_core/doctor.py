@@ -18,7 +18,7 @@ from .runtimes import load_runtime_profiles, resolve_qa_runtime
 _UNITTEST_SUMMARY_RE = re.compile(r"Ran\s+(\d+)\s+tests?\s+in\s+([0-9.]+s)")
 
 
-def run_doctor(root, *, which_fn=None, os_name=None):
+def run_doctor(root, *, which_fn=None, os_name=None, portable=False):
     """Report OS, catalog mode, local overrides, ADE CLIs, lint status, and QA fallback chain."""
     root_path = Path(root).resolve(strict=True)
     target_os = os_name or os.name
@@ -45,7 +45,7 @@ def run_doctor(root, *, which_fn=None, os_name=None):
         for name in ("runtime_profiles", "cli_registry", "mcp_registry", "plugin_registry")
     }
 
-    lint_report = lint(root_path)
+    lint_report = lint(root_path, portable=portable)
     profiles = load_runtime_profiles(root_path).get("runtimes", {})
     exe_key = "executable_nt" if target_os == "nt" else "executable_posix"
     ade_clis = {}
@@ -91,26 +91,41 @@ def _default_test_runner(root_path, *, portable=False):
     env["PYTHONPATH"] = str(root_path / layout.src_dir)
     if portable:
         env["WORKBENCH_PORTABLE_CI"] = "1"
-    proc = subprocess.run(
-        [sys.executable, "-B", "-m", "unittest", "discover", "-s", layout.tests_dir],
-        cwd=root_path,
-        shell=False,
-        env=env,
-        stdin=subprocess.DEVNULL,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        timeout=180,
-        check=False,
-    )
+    try:
+        proc = subprocess.run(
+            [sys.executable, "-B", "-m", "unittest", "discover", "-s", layout.tests_dir],
+            cwd=root_path,
+            shell=False,
+            env=env,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=180,
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        return {
+            "status": "FAIL",
+            "returncode": None,
+            "tests_ran": 0,
+            "elapsed": None,
+            "failure_tail": "unittest timed out after 180s",
+        }
     combined = f"{proc.stdout or ''}\n{proc.stderr or ''}".strip()
     summary_match = _UNITTEST_SUMMARY_RE.search(combined)
     ran = int(summary_match.group(1)) if summary_match else None
     elapsed = summary_match.group(2) if summary_match else None
-    tail = "\n".join(combined.splitlines()[-8:]) if proc.returncode != 0 else ""
+    ok = proc.returncode == 0 and ran is not None and ran > 0
+    if not ok and ran == 0 and proc.returncode == 0:
+        tail = "unittest discovered 0 tests"
+    elif not ok:
+        tail = "\n".join(combined.splitlines()[-8:])
+    else:
+        tail = ""
     return {
-        "status": "PASS" if proc.returncode == 0 else "FAIL",
+        "status": "PASS" if ok else "FAIL",
         "returncode": proc.returncode,
         "tests_ran": ran,
         "elapsed": elapsed,
@@ -119,7 +134,7 @@ def _default_test_runner(root_path, *, portable=False):
 
 
 def verify_core(root, *, portable=False, check_bridges=False, check_diff=False,
-                allow_locked_job=False, skip_tests=False, test_runner=None):
+                allow_locked_job=False, skip_tests=False, test_runner=None, base_ref=None):
     """Unified fail-fast verification gate: lint -> validate (V0.1 & V0.2) -> doctor -> unittest."""
     started = time.perf_counter()
     root_path = Path(root).resolve(strict=True)
@@ -139,10 +154,14 @@ def verify_core(root, *, portable=False, check_bridges=False, check_diff=False,
         check_bridges=check_bridges,
         check_diff=check_diff,
         allow_locked_job=allow_locked_job,
+        portable=portable,
+        base_ref=base_ref,
     )
     stages["lint"] = {
         "status": lint_report["status"],
         "elapsed_ms": lint_report["elapsed_ms"],
+        "checks": {item["id"]: item["status"] for item in lint_report["checks"]},
+        "skipped_checks": [item["id"] for item in lint_report["checks"] if item["status"] == "SKIP"],
         "errors": lint_report["errors"],
         "warnings": lint_report["warnings"],
     }
@@ -174,12 +193,13 @@ def verify_core(root, *, portable=False, check_bridges=False, check_diff=False,
         stages["validate"] = {"status": "FAIL", "error": str(exc)}
         return finish("FAIL", "validate")
 
-    doc_report = run_doctor(root_path)
+    doc_report = run_doctor(root_path, portable=portable)
     stages["doctor"] = {
         "status": doc_report["status"],
         "catalog_mode": doc_report["catalog_mode"],
         "qa_selected": doc_report["qa_fallback"]["selected"],
         "qa_provenance": doc_report["qa_fallback"]["provenance"],
+        "qa_evidence_status": doc_report["qa_fallback"].get("evidence_status"),
     }
     if doc_report["status"] != "PASS":
         return finish("FAIL", "doctor")

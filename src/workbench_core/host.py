@@ -15,12 +15,12 @@ from .ledger import SENSITIVE
 from .paths import read_json
 
 CONFIG = "03_CAPABILITY_ROUTING/config"
-R14 = "NWU R14_CAPABILITY_SELECTION_JOB_SKILL_AGENT_SUBAGENT_CONTINUITY_REPORT_2026-11-27.md"
 MCP_HANDSHAKES = frozenset({"UNTESTED", "PROTOCOL_OK", "VERIFIED", "FAILED", "DISABLED"})
 MCP_SOURCES = frozenset({"user_config", "plugin"})
 MCP_TYPES = frozenset({"stdio", "streamable_http", "http", "sse", "plugin_mcp"})
 CLI_VERSION_STATUSES = frozenset({"OBSERVED", "NOT_FOUND_OR_FAILED"})
 _ISO_DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}(?:T.+)?\Z")
+_SHA256_HEX_RE = re.compile(r"[0-9a-f]{64}\Z")
 COMPLIANCE_LEVELS = frozenset({
     "NATIVE", "ADAPTER_BACKED", "INSTRUCTION_BACKED", "REFERENCE_ONLY", "LEGACY_BRIDGE",
 })
@@ -84,8 +84,7 @@ class Codex(Host):
             ("chatgpt-login", "144-global-skills-inventory",
              "skill:native-invoke", "skill:local-discovery", "worktree:native"),
             ("mcp:handshake", "subagent:delegation"),
-            (R14, "https://learn.chatgpt.com/docs/build-skills",
-             "03_CAPABILITY_ROUTING/tests/test_core.py"),
+            ("config/cli_registry.json", "https://learn.chatgpt.com/docs/build-skills"),
             ("feature:multi_agent_v2", "feature:runtime_agent_instances"),
             compliance_level="ADAPTER_BACKED",
             skill_dirs=(".agents/skills", "~/.codex/skills"),
@@ -101,8 +100,7 @@ class Antigravity(Host):
             ("four-named-agent-roles", "13-global-skills-inventory",
              "skill:local-discovery"),
             ("mcp:handshake", "subagent:delegation"),
-            (R14, "https://antigravity.google/docs/skills",
-             "06_QA/archive/wpb_r2_2026-11-28/WPB_R2_ANTIGRAVITY_NATIVE_SKILL_PROBE_SCOPED_2026-11-28.log"),
+            ("config/cli_registry.json", "https://antigravity.google/docs/skills"),
             compliance_level="NATIVE",
             skill_dirs=(".agents/skills", "~/.gemini/config/skills"),
             subagent_format="builtin_and_define_subagent",
@@ -115,8 +113,7 @@ class ClaudeCode(Host):
             "claude-code", "Claude Code CLI", "2.1.332", (),
             ("skill:native-invoke", "skill:local-discovery", "worktree:native"),
             ("mcp:handshake", "subagent:delegation"),
-            ("03_CAPABILITY_ROUTING/config/cli_registry.json",
-             "03_CAPABILITY_ROUTING/config/mcp_registry.json"),
+            ("config/cli_registry.json", "config/mcp_registry.json"),
             compliance_level="ADAPTER_BACKED",
             skill_dirs=(".claude/skills", ".agents/skills", "~/.claude/skills"),
             subagent_format=".claude/agents/<name>.md",
@@ -129,7 +126,7 @@ class OpenCode(Host):
             "opencode", "OpenCode CLI", "2.4.3", (),
             ("skill:local-discovery",),
             ("skill:native-invoke", "mcp:handshake", "subagent:delegation"),
-            ("03_CAPABILITY_ROUTING/config/cli_registry.json",),
+            ("config/cli_registry.json",),
             compliance_level="ADAPTER_BACKED",
             skill_dirs=(".agents/skills", ".opencode/skills"),
             subagent_format=".opencode/agents/<name>.md",
@@ -142,7 +139,7 @@ class VSCode(Host):
             "vscode", "VS Code", "1.148.0", (),
             ("skill:local-discovery", "agents-md:useAgentsMdFile"),
             ("skill:native-invoke", "mcp:handshake", "subagent:delegation"),
-            ("03_CAPABILITY_ROUTING/config/cli_registry.json",),
+            ("config/cli_registry.json",),
             compliance_level="INSTRUCTION_BACKED",
             skill_dirs=(".github/skills", ".claude/skills", ".agents/skills"),
             subagent_format=".github/agents/<name>.agent.md",
@@ -155,7 +152,7 @@ class Cursor(Host):
             "cursor", "Cursor", None, (),
             ("skill:local-discovery",),
             ("skill:native-invoke", "mcp:handshake", "subagent:delegation"),
-            ("01_ARCHITECTURE/R_WORKBENCH_HARNESS_BENCHMARK_AND_CORE_V2_PROPOSAL_2026-12-02.md",),
+            ("config/cli_registry.json",),
             compliance_level="REFERENCE_ONLY",
             skill_dirs=(".agents/skills", ".cursor/skills"),
             subagent_format=".cursor/agents/<name>.md",
@@ -169,8 +166,7 @@ class ChatGPT(Host):
             ("main-router-plugin", "design-plugin"),
             ("skill:local-read", "skill:local-discovery", "skill:native-invoke",
              "mcp:handshake", "subagent:delegation"),
-            ("00_GOVERNANCE/CEO_DECISIONS_AND_SCOPE_2026-11-27.md",
-             "https://learn.chatgpt.com/docs/build-skills"),
+            ("https://learn.chatgpt.com/docs/build-skills",),
             compliance_level="LEGACY_BRIDGE",
         )
 
@@ -186,8 +182,59 @@ ADAPTERS = {
 }
 
 
-def adapter(name):
-    return ADAPTERS[name]()
+def adapter(name, root=None):
+    profile = ADAPTERS[name]()
+    if root is None:
+        return profile
+    root_path = Path(root)
+    cfg_dir = detect_layout(root_path).config_dir
+    if not (root_path / cfg_dir / "cli_registry.json").is_file():
+        return profile
+
+    tables = inventory(root_path, include_local=True)
+    observed_version = profile.version
+    for row in tables["cli"].get("entries", []):
+        if row.get("host") == name and row.get("version_status") == "OBSERVED" and row.get("version"):
+            observed_version = row["version"]
+            break
+
+    enabled_mcps = [
+        row for row in tables["mcp"].get("entries", [])
+        if row.get("host") == name and row.get("enabled")
+    ]
+    verified = list(profile.verified)
+    declared = list(profile.declared)
+    unknown = list(profile.unknown)
+    evidence = list(profile.evidence)
+    if any(row.get("handshake") == "VERIFIED" for row in enabled_mcps):
+        if "mcp:handshake" not in verified:
+            verified.append("mcp:handshake")
+        declared = [item for item in declared if item != "mcp:handshake"]
+        unknown = [item for item in unknown if item != "mcp:handshake"]
+        mcp_ev = f"{cfg_dir}/mcp_registry"
+        if mcp_ev not in evidence:
+            evidence.append(mcp_ev)
+    elif any(row.get("handshake") == "PROTOCOL_OK" for row in enabled_mcps):
+        if "mcp:handshake" not in verified and "mcp:handshake" not in declared:
+            declared.append("mcp:handshake")
+        unknown = [item for item in unknown if item != "mcp:handshake"]
+        mcp_ev = f"{cfg_dir}/mcp_registry"
+        if mcp_ev not in evidence:
+            evidence.append(mcp_ev)
+
+    return Host(
+        id=profile.id,
+        runtime=profile.runtime,
+        version=observed_version,
+        verified=tuple(verified),
+        declared=tuple(declared),
+        unknown=tuple(unknown),
+        evidence=tuple(evidence),
+        unavailable=profile.unavailable,
+        compliance_level=profile.compliance_level,
+        skill_dirs=profile.skill_dirs,
+        subagent_format=profile.subagent_format,
+    )
 
 
 def _valid_iso_date(value):
@@ -232,6 +279,10 @@ def _validate_mcp_table(table):
         for text in (name, evidence):
             if isinstance(text, str) and SENSITIVE.search(text):
                 raise ValueError("sensitive token-like text rejected in mcp inventory")
+        if "identity_hash" in entry and entry["identity_hash"] is not None:
+            id_hash = entry["identity_hash"]
+            if not isinstance(id_hash, str) or not _SHA256_HEX_RE.fullmatch(id_hash):
+                raise ValueError(f"invalid mcp identity_hash: {host}:{name}")
         if version >= 2:
             if entry.get("source") not in MCP_SOURCES:
                 raise ValueError(f"invalid mcp source: {host}:{name}")
@@ -331,7 +382,7 @@ def _load_and_validate_inventory_table(root, kind, rel_path):
         "plugin": {"host", "name", "version", "enabled", "installed", "declarations",
                    "declarations_source", "declarations_manifest", "version_scope"},
         "mcp": {"host", "name", "type", "source", "enabled", "auth_kind",
-                "handshake", "verified_at", "evidence"},
+                "handshake", "verified_at", "evidence", "identity_hash"},
         "cli": {"host", "executable", "version", "version_status", "evidence"},
     }
     if set(table) - {"schema_version", "totals", "inventory_evidence", "entry_coverage", "entries"}:

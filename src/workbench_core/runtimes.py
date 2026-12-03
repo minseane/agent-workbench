@@ -8,6 +8,7 @@ import shutil
 import stat
 import subprocess
 import threading
+import time
 
 from .layout import detect_layout, discover_repo_root
 from .models import Job
@@ -226,6 +227,7 @@ def resolve_qa_runtime(root=None, *, preferred_chain=("codex", "claude-code"),
                 "executable": resolved,
                 "provenance": "CROSS_MODEL",
                 "mode": "EXTERNAL_CLI",
+                "evidence_status": "PLANNED_FROM_EXECUTABLE_PRESENCE",
                 "attempted": attempted,
             }
         attempted.append({"runtime": name, "executable": exe, "status": "NOT_INSTALLED"})
@@ -235,6 +237,7 @@ def resolve_qa_runtime(root=None, *, preferred_chain=("codex", "claude-code"),
         "executable": None,
         "provenance": "FRESH_CONTEXT_SAME_HOST",
         "mode": "BLIND_SUBAGENT_FALLBACK",
+        "evidence_status": "PLANNED_FROM_EXECUTABLE_PRESENCE",
         "attempted": attempted,
     }
 
@@ -339,6 +342,9 @@ class _RuntimeAdapter:
         roots = (self.workspace, self._raw_workspace)
         return any(norm == root or norm.is_relative_to(root) for root in roots)
 
+    def _workspace_projects_dir(self):
+        return detect_layout(self.workspace).projects_dir
+
     def _authorize(self, write, approved, *, contract=None, gate=None, workspace_rel=None):
         if type(write) is not bool or type(approved) is not bool:
             raise ValueError("runtime approval flags must be booleans")
@@ -351,8 +357,9 @@ class _RuntimeAdapter:
             if not approved or not isinstance(contract, Job) or not gate or not workspace_rel:
                 raise ValueError("runtime writes require explicit approval, JOB scope and a gate")
             parts = workspace_rel.replace("\\", "/").split("/")
+            projects_dir = self._workspace_projects_dir()
             if (contract.project.casefold() == "project-workbench" or len(parts) < 5
-                    or parts[0].casefold() != "10_projects"
+                    or parts[0].casefold() != projects_dir.casefold()
                     or parts[1].casefold() != contract.project.casefold()
                     or [part.casefold() for part in parts[2:4]] != ["work", "staging"]
                     or not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,79}", parts[4], re.I)):
@@ -384,6 +391,7 @@ class _RuntimeAdapter:
         )
 
     def _run_streaming(self, exec_args, target, stdin, env, on_line):
+        deadline = time.monotonic() + self.timeout
         proc = subprocess.Popen(
             exec_args,
             cwd=target,
@@ -397,39 +405,70 @@ class _RuntimeAdapter:
             env=env,
         )
         out_chunks, err_chunks = [], []
+        callback_errors = []
+
+        def feed_stdin():
+            try:
+                if stdin:
+                    proc.stdin.write(stdin)
+            except (BrokenPipeError, OSError):
+                pass
+            finally:
+                try:
+                    proc.stdin.close()
+                except (BrokenPipeError, OSError):
+                    pass
 
         def drain(stream_obj, channel, sink):
             try:
                 for line in stream_obj:
                     sink.append(line)
-                    if on_line is not None:
-                        on_line(channel, line)
+                    if on_line is not None and not callback_errors:
+                        try:
+                            on_line(channel, line)
+                        except BaseException as exc:
+                            callback_errors.append(exc)
+                            proc.kill()
+                            break
             finally:
-                stream_obj.close()
+                try:
+                    stream_obj.close()
+                except OSError:
+                    pass
 
+        t_in = threading.Thread(target=feed_stdin, daemon=True)
         t_out = threading.Thread(target=drain, args=(proc.stdout, "stdout", out_chunks), daemon=True)
         t_err = threading.Thread(target=drain, args=(proc.stderr, "stderr", err_chunks), daemon=True)
         t_out.start()
         t_err.start()
+        t_in.start()
         try:
-            if stdin:
-                try:
-                    proc.stdin.write(stdin)
-                except (BrokenPipeError, OSError):
-                    pass
-            try:
-                proc.stdin.close()
-            except (BrokenPipeError, OSError):
-                pass
-            proc.wait(timeout=self.timeout)
+            proc.wait(timeout=max(0.0, deadline - time.monotonic()))
+            for thread in (t_in, t_out, t_err):
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise subprocess.TimeoutExpired(exec_args, self.timeout)
+                thread.join(timeout=remaining)
+                if thread.is_alive():
+                    raise subprocess.TimeoutExpired(exec_args, self.timeout)
         except subprocess.TimeoutExpired:
             proc.kill()
-            proc.wait()
-            t_out.join(timeout=2)
-            t_err.join(timeout=2)
+            try:
+                proc.wait(timeout=0.5)
+            except subprocess.TimeoutExpired:
+                pass
+            pairs = ((t_in, proc.stdin), (t_out, proc.stdout), (t_err, proc.stderr))
+            for thread, _ in pairs:
+                thread.join(timeout=0.1)
+            for thread, stream_obj in pairs:
+                if stream_obj is not None and not thread.is_alive():
+                    try:
+                        stream_obj.close()
+                    except OSError:
+                        pass
             raise TimeoutError("native runtime exceeded the configured timeout") from None
-        t_out.join()
-        t_err.join()
+        if callback_errors:
+            raise callback_errors[0]
         return RuntimeResult(proc.returncode, "".join(out_chunks), "".join(err_chunks))
 
     def run(self, prompt, *, cwd, write=False, approved=False, contract=None, gate=None,
@@ -446,7 +485,8 @@ class _RuntimeAdapter:
             if not within(actual_rel, [workspace_rel]):
                 raise ValueError("runtime cwd is outside the JOB-declared workspace scope")
             parts = workspace_rel.replace("\\", "/").split("/")
-            if (parts[0].casefold() == "10_projects"
+            projects_cf = self._workspace_projects_dir().casefold()
+            if (parts[0].casefold() == projects_cf
                     and (len(parts) < 2 or contract.project.casefold() == "project-workbench"
                          or parts[1].casefold() != contract.project.casefold())):
                 raise ValueError("runtime workspace branch does not match the JOB project")
@@ -481,7 +521,8 @@ class _RuntimeAdapter:
                     or write_guard.work_id.casefold() != parts[4].casefold()):
                 raise ValueError("TaskStore writer guard project, root or task does not match the runtime JOB scope")
             with write_guard as lease_paths:
-                branch_scope = "/".join(parts[2:]) if parts[0].casefold() == "10_projects" else workspace_rel
+                projects_cf = self._workspace_projects_dir().casefold()
+                branch_scope = "/".join(parts[2:]) if parts[0].casefold() == projects_cf else workspace_rel
                 if (not isinstance(lease_paths, (tuple, list)) or not lease_paths
                         or not all(within(path, [branch_scope]) for path in lease_paths)):
                     raise ValueError("every TaskStore writer lease path must stay inside the runtime workspace")

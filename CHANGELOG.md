@@ -3,6 +3,26 @@
 All notable changes to `agent-workbench` are documented here.
 Releases follow SemVer and a 3-tier cadence (same-day hotfix, QA-gated feature batch, weekly maintenance polish).
 
+## [1.2.0] - 2026-12-03
+
+### Fixed
+- **Runtime & Atomic File Hardening (`C01–C03`, `M02`, `M09`):**
+  - Replaced hardcoded `"10_projects"` path checks in `runtimes.py` with `detect_layout(workspace).projects_dir` so `workspaces/` isolation and writer leases work in OSS layouts.
+  - Enforced a unified deadline across `stdin`, `proc.wait()`, and `stdout`/`stderr` reader threads in `_run_streaming()`.
+  - Hardened atomic writes (`sync_capabilities.py`, `catalog.py`) with `tempfile.mkstemp()` + `os.fsync()` + `os.replace()`.
+  - Added preflight collision/hash checks before writing `.intent.json` and safe `samefile`/SHA-256 verification before cleanup in `orchestration.py` (`integrate()`).
+- **Linter, Registry, Host, Sync, Ledger & Test Runner Hardening (`M01`, `M06`, `M08`, `M11–M15`, `M17`):**
+  - Added `L07` `--base-ref <ref>` diff verification and `--portable` propagation across `lint` and `verify-core`, plus explicit `checks`/`skipped_checks` reporting.
+  - Made `catalog.build_oss()` emit workspace-agnostic `["CORE", "GENERAL"]` scopes so local `workspaces/` never mutate tracked `skills_index.json`.
+  - Connected `host.adapter(name, root=...)` to live local `cli`/`mcp`/`plugin` inventory overlays, and added sanitized MCP `identity_hash` checks in `sync_capabilities.py` so endpoint changes cannot inherit stale `VERIFIED` proof.
+  - Required non-zero test execution (`tests_ran > 0`) in `verify-core` and `eval`, and explicit 180s timeout handling in `verify-core`'s test runner while pruning `.venv/`/`node_modules/`/`workspaces/`/`skills/local_catalog/` during recursive lint/test scans.
+  - Narrowed `ledger.SENSITIVE` to credential assignments/tokens while tightening credential-store path checks and splitting orphan-workspace errors in `ProjectFactory.create()`.
+  - Removed all private/internal repository identifiers from OSS `linter.py`, `host.py`, and `tests/test_starter.py`, moving optional domain/leak patterns to an opt-in `config/private_leak_rules.json` file.
+
+### Added
+- **Security & Routing Regression Suites (`RS-C04`, `RS-C10`):** Added skill/prompt non-execution, symlink/escape denial, labeled routing corpus (`tests/test_router_corpus.py`), and Batch A+B regression coverage across `tests/`.
+- **Honest Staging & QA Provenance (`M03`, `m01–m04`):** `skills-sync` reports `"activation": "STAGED_ONLY_NOT_AUTO_ROUTED"`, `resolve_qa_runtime` reports `"evidence_status": "PLANNED_FROM_EXECUTABLE_PRESENCE"`, and docs reflect `AGPL-3.0` + exact CLI examples.
+
 ## [1.1.0] - 2026-12-03
 
 ### Changed

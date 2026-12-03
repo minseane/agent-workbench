@@ -76,7 +76,8 @@ def memory_pointer(value):
 def evidence_path(path):
     path = branch_relative(path)
     if (SENSITIVE.search(path) or re.search(
-        r"(?i)(?:^|/)(?:\.(?:env|git|codex|aws)|auth|credentials?|tokens?)(?:[./]|$)", path
+        r"(?i)(?:^|/)(?:\.(?:env|git|codex|aws)|auth|credentials?|tokens?|passwords?|passwd|secrets?(?:\.json)?|id_rsa)(?:[./]|$)|\.(?:pem|key)$",
+        path,
     )):
         raise ValueError("evidence path may contain credentials")
     return path
@@ -467,8 +468,12 @@ class ProjectFactory:
         with workspace_lock(self.root, lock, authorize) as lock_token:
             projects = self._registry()
             destination = confined(self.root, branch)
-            if manifest.project_id in projects or destination.exists():
+            if manifest.project_id in projects:
                 raise ValueError("project ID already exists")
+            if destination.exists():
+                raise ValueError(
+                    "unregistered orphan workspace directory already exists; inspect or move it manually before retrying"
+                )
             destination.parent.mkdir(exist_ok=True)
             destination.mkdir()
             try:

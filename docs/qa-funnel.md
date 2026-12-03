@@ -13,4 +13,8 @@ Executes in fail-fast order: `lint (L01–L08)` -> `validate` (skill SHA-256 & l
 When changes span multiple modules, docs, or skills, run a lightweight read-only sweep over changed files to catch edge cases, missing assertions, or doc drift.
 
 ## Tier 2 — Blind Deep Review (Compact Context)
-Send only the exact diff/target files (without builder rationale) to an independent model/CLI (`codex`, `claude-code`, or `opencode` in read-only mode) or a fresh-context blind subagent if external CLIs are unavailable or out of quota. Record honest provenance (`CROSS_MODEL` vs `FRESH_CONTEXT_SAME_HOST`) in your PR summary.
+Send only the exact diff/target files (without builder rationale) to an independent model/CLI (`codex`, `claude-code`, or `opencode` in read-only mode) or a fresh-context blind subagent if external CLIs are unavailable or out of quota.
+
+- Runtime profiles and model aliases are operator-configurable via git-ignored `config/runtime_profiles.local.json`.
+- `doctor` and `verify-core` report `"qa_evidence_status": "PLANNED_FROM_EXECUTABLE_PRESENCE"` because executable detection shows availability, not that a review already executed.
+- Always record honest provenance (`CROSS_MODEL` vs `FRESH_CONTEXT_SAME_HOST`) in your QA receipt or PR summary.

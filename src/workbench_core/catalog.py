@@ -3,9 +3,11 @@ from collections import Counter, defaultdict
 import os
 from pathlib import Path, PureWindowsPath
 import re
+import tempfile
 
 from .frontmatter import parse
 from .layout import detect_layout
+from .ledger import _lock
 from .paths import HEX, json_bytes, read_json, resolve_library_root, safe_path, stable_read
 
 LIBRARY = "02_SKILL_LIBRARY"
@@ -465,7 +467,7 @@ def build_oss(root):
     layout = detect_layout(root_path)
     rules_rel = f"{layout.config_dir}/routing_rules.json"
     rules = read_json(root_path, rules_rel) if (root_path / rules_rel).is_file() else {}
-    allowed_scopes = sorted(valid_project_scopes(root_path))
+    allowed_scopes = ["CORE", "GENERAL"]
 
     canonical = []
     seen_ids = set()
@@ -620,39 +622,77 @@ def build_oss_compact(index_payload):
     }
 
 
-def _atomic_pair_write(target, payload_bytes, companion_target=None, companion_bytes=None):
-    """Write primary (and optional companion) registry files with rollback safety."""
-    target.parent.mkdir(parents=True, exist_ok=True)
-    tmp_primary = target.with_name(f".{target.name}.{os.getpid()}.tmp")
-    tmp_companion = None
-    backup_primary = target.with_name(f".{target.name}.{os.getpid()}.bak")
-    had_primary = target.is_file()
-    if had_primary:
-        backup_primary.write_bytes(target.read_bytes())
-
+def _write_exclusive_temp(directory, prefix, suffix, payload):
+    fd, tmp_name = tempfile.mkstemp(dir=directory, prefix=prefix, suffix=suffix)
+    tmp_path = Path(tmp_name)
     try:
-        with tmp_primary.open("xb") as stream:
-            stream.write(payload_bytes)
-        if companion_target is not None:
-            companion_target.parent.mkdir(parents=True, exist_ok=True)
-            tmp_companion = companion_target.with_name(f".{companion_target.name}.{os.getpid()}.tmp")
-            with tmp_companion.open("xb") as stream:
-                stream.write(companion_bytes)
-        os.replace(tmp_primary, target)
-        if companion_target is not None:
-            os.replace(tmp_companion, companion_target)
-        if backup_primary.exists():
-            backup_primary.unlink()
-    except Exception:
-        if had_primary and backup_primary.exists():
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(payload)
+            stream.flush()
+            os.fsync(stream.fileno())
+        if os.name != "nt":
+            os.chmod(tmp_path, 0o644)
+    except BaseException:
+        tmp_path.unlink(missing_ok=True)
+        raise
+    return tmp_path
+
+
+def _atomic_pair_write(target, payload_bytes, companion_target=None, companion_bytes=None):
+    """Write primary (and optional companion) registry files with lock & exclusive rollback."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    lock_path = target.with_name(f".{target.name}.lock")
+    with lock_path.open("a+b", buffering=0) as lock_stream, _lock(lock_stream):
+        tmp_primary = None
+        tmp_companion = None
+        backup_primary = None
+        committed = False
+        replaced_primary = False
+        had_primary = target.is_file()
+        if had_primary:
+            backup_primary = _write_exclusive_temp(target.parent, f".{target.name}.", ".bak", target.read_bytes())
+
+        try:
+            tmp_primary = _write_exclusive_temp(target.parent, f".{target.name}.", ".tmp", payload_bytes)
+            if companion_target is not None:
+                companion_target.parent.mkdir(parents=True, exist_ok=True)
+                tmp_companion = _write_exclusive_temp(
+                    companion_target.parent, f".{companion_target.name}.", ".tmp", companion_bytes
+                )
+            os.replace(tmp_primary, target)
+            tmp_primary = None
+            replaced_primary = True
+            if companion_target is not None:
+                os.replace(tmp_companion, companion_target)
+                tmp_companion = None
+            committed = True
+        except Exception as exc:
+            rollback_failed = False
+            if not committed and replaced_primary:
+                if had_primary and backup_primary is not None and backup_primary.exists():
+                    try:
+                        os.replace(backup_primary, target)
+                        backup_primary = None
+                    except OSError:
+                        rollback_failed = True
+                elif not had_primary:
+                    try:
+                        target.unlink(missing_ok=True)
+                    except OSError:
+                        rollback_failed = True
+            for leftover in (tmp_primary, tmp_companion):
+                if leftover is not None and leftover.exists():
+                    leftover.unlink(missing_ok=True)
+            if not rollback_failed and backup_primary is not None and backup_primary.exists():
+                backup_primary.unlink(missing_ok=True)
+            if rollback_failed:
+                raise RuntimeError(f"registry rollback failed for {target}; preserved backup: {backup_primary}") from exc
+            raise
+        if backup_primary is not None:
             try:
-                os.replace(backup_primary, target)
+                backup_primary.unlink(missing_ok=True)
             except OSError:
                 pass
-        for leftover in (tmp_primary, tmp_companion, backup_primary):
-            if leftover is not None and leftover.exists():
-                leftover.unlink(missing_ok=True)
-        raise
 
 
 def write_oss_registry(root, path=OSS_REGISTRY):

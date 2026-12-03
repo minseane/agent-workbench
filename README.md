@@ -8,7 +8,7 @@ A zero-dependency Python 3.11–3.13 AI agent harness starter (`AGPL-3.0`): dete
 
 Paste this prompt into Claude Code, Antigravity, Cursor, or Codex inside this repository:
 
-> Read `AGENTS.md` and browse `skills/registry/skills_catalog_compact.json`. Run `python wb.py --json verify-core --portable`, then route the task using concise English technical keywords via `python wb.py --json route "<query>"` and load verified skills with `load`.
+> Read `AGENTS.md` and browse `skills/registry/skills_catalog_compact.json`. Run `python wb.py --json verify-core --portable`, route your task with `python wb.py --json route "<query>"`, and load verified skills with `python wb.py --json load <skill_id> --job <JOB.json>`.
 
 ## Features
 
@@ -35,6 +35,7 @@ python -B wb.py --json verify-core
 | `python wb.py --json doctor` | Zero-token environment, path-length, lint, catalog, and QA fallback check |
 | `python wb.py --json verify-core` | Run full gate: `lint -> validate -> doctor -> unittest` |
 | `python wb.py --json route "<query>"` | Route an English technical query to matching active skills |
+| `python wb.py --json load <skill_id> --job <JOB.json>` | Hash-verified readback of a selected skill bounded by a JOB |
 | `python wb.py --json validate` | Verify skill registry, SHA-256 checksums, and OSS licenses |
 | `python wb.py --json build-registry` | Rebuild `skills_index.json` & `skills_catalog_compact.json` after editing a skill |
 | `python wb.py --json skills-sync --list` | List curated optional skill sources |

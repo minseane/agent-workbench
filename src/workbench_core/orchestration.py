@@ -519,7 +519,14 @@ class TaskStore:
             destinations = [branch_relative(value) for value in promotion.values()]
             if len({value.casefold() for value in destinations}) != len(destinations):
                 raise ValueError("integration destinations must be unique")
+            dest_parts_folded = [tuple(part.casefold() for part in d.split("/")) for d in destinations]
+            for idx, parts_a in enumerate(dest_parts_folded):
+                for jdx, parts_b in enumerate(dest_parts_folded):
+                    if idx != jdx and len(parts_a) < len(parts_b) and parts_b[:len(parts_a)] == parts_a:
+                        raise ValueError("integration destinations have an ancestor/descendant collision")
             for destination in destinations:
+                if any(part.casefold().endswith((".integrating", ".tmp")) for part in destination.split("/")):
+                    raise ValueError("integration destination uses a reserved recovery suffix")
                 if any(within(destination, [reserved]) for reserved in
                        ("PROJECT.json", "_project", "tasks", "state", "work/staging")):
                     raise ValueError("integration destination overlaps protected Workbench state")
@@ -529,6 +536,10 @@ class TaskStore:
             receipt_rel = f"{prefix}/state/integrations/{work_id}.receipt.json"
             for path in (intent_rel, intent_rel + ".tmp", receipt_rel, receipt_rel + ".tmp"):
                 self.authorize(path)
+            intent_file = self.factory.resolve_project_path(
+                self.project_id, f"state/integrations/{work_id}.intent.json"
+            )
+            resuming_intent = intent_file.exists()
             intent_outputs = []
             for source, entry in sorted(outputs.items()):
                 source = evidence_path(source)
@@ -538,6 +549,30 @@ class TaskStore:
                     raise ValueError("staging output changed after acceptance")
                 self.authorize(f"{prefix}/{destination}")
                 self.authorize(f"{prefix}/{destination}.integrating")
+                dest_path = self.factory.resolve_project_path(self.project_id, destination)
+                branch_root = self.factory.resolve_project_path(self.project_id, "PROJECT.json").parent
+                ancestor = dest_path.parent
+                while ancestor != branch_root and ancestor.is_relative_to(branch_root):
+                    if ancestor.exists() and not ancestor.is_dir():
+                        raise ValueError("integration destination ancestor is an existing file")
+                    ancestor = ancestor.parent
+                if dest_path.exists():
+                    if dest_path.is_dir():
+                        raise ValueError("integration destination is an existing directory")
+                    if file_hash(dest_path) != entry.sha256:
+                        raise ValueError("integration destination already contains different data")
+                temp_candidate = dest_path.with_name(dest_path.name + ".integrating")
+                try:
+                    tinfo = temp_candidate.lstat()
+                except FileNotFoundError:
+                    tinfo = None
+                if tinfo is not None:
+                    if (not stat.S_ISREG(tinfo.st_mode)
+                            or getattr(tinfo, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+                        raise ValueError("unsafe integration recovery temporary")
+                    same_target = dest_path.exists() and os.path.samefile(temp_candidate, dest_path)
+                    if not same_target and not resuming_intent and file_hash(temp_candidate) != entry.sha256:
+                        raise ValueError("unexpected non-matching integration temporary file")
                 intent_outputs.append({"source": source, "destination": destination, "sha256": entry.sha256})
             intent_payload = {
                 "schema_version": 1, "project_id": self.project_id, "work_id": work_id,
@@ -546,11 +581,8 @@ class TaskStore:
             intent = {**intent_payload, "hash": record_hash(intent_payload)}
             intent_path = self.factory.resolve_project_path(self.project_id, "state/integrations")
             intent_path.mkdir(exist_ok=True)
-            intent_file = self.factory.resolve_project_path(
-                self.project_id, f"state/integrations/{work_id}.intent.json"
-            )
             from .projects import read_data, write_data
-            if intent_file.exists():
+            if resuming_intent:
                 if read_data(intent_file) != intent:
                     raise ValueError("existing integration intent differs from this promotion")
             else:
@@ -575,12 +607,10 @@ class TaskStore:
                 temp_info = inspect_temporary()
                 if destination.exists():
                     if temp_info is not None:
-                        # A crash after link(temporary, destination) leaves two names
-                        # for the same inode. Remove only the reserved temporary name.
-                        if os.path.samefile(temporary, destination):
+                        if resuming_intent or os.path.samefile(temporary, destination) or file_hash(temporary) == row["sha256"]:
                             temporary.unlink()
                         else:
-                            temporary.unlink()
+                            raise ValueError("unexpected non-matching integration temporary file")
                     if file_hash(destination) != row["sha256"]:
                         raise ValueError("integration destination already contains different data")
                     continue
@@ -591,8 +621,11 @@ class TaskStore:
                     except ValueError:
                         reusable = False
                     if not reusable:
-                        temporary.unlink()
-                        temp_info = None
+                        if resuming_intent:
+                            temporary.unlink()
+                            temp_info = None
+                        else:
+                            raise ValueError("unexpected non-matching integration temporary file")
                 if temp_info is None:
                     with source.open("rb") as reader, temporary.open("xb") as writer:
                         shutil.copyfileobj(reader, writer)

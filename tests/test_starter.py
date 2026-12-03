@@ -8,7 +8,9 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
+from unittest.mock import patch
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -16,8 +18,8 @@ SRC = ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
-from workbench_core import catalog  # noqa: E402
-from workbench_core.doctor import run_doctor  # noqa: E402
+from workbench_core import catalog, doctor, host, ledger, linter, loader, orchestration, paths, projects, router, runtimes, skills_sync, sync_capabilities  # noqa: E402
+from workbench_core.doctor import run_doctor, verify_core  # noqa: E402
 from workbench_core.layout import OSS_LAYOUT, detect_layout, discover_repo_root  # noqa: E402
 from workbench_core.linter import lint  # noqa: E402
 from workbench_core.loader import load  # noqa: E402
@@ -205,6 +207,7 @@ class AgentWorkbenchStarterTests(unittest.TestCase):
                 zf.writestr("demo-ext-main/skills/hello/SKILL.md", "---\nname: hello\ndescription: Hi\n---\n")
             res = sync_curated_source(tmp, "demo-ext", urlopen_fn=lambda *_a, **_kw: FakeResp(good_zip.getvalue()))
             self.assertEqual(res["status"], "SYNCED")
+            self.assertEqual(res["activation"], "STAGED_ONLY_NOT_AUTO_ROUTED")
             self.assertTrue((tmp / "skills/local_catalog/demo-ext/LOCAL_SYNC_MANIFEST.json").is_file())
 
             bad_zip = io.BytesIO()
@@ -276,17 +279,14 @@ class AgentWorkbenchStarterTests(unittest.TestCase):
             self.assertEqual(doc["status"], "PASS")
             self.assertEqual(doc["layout"], "oss")
 
-    def test_zero_private_leaks_across_repository(self):
-        leak_pat = re.compile(
-            "(?i)(?:"
-            + "\\x6bhanhquoc" + "dz2006|"
-            + "\\x41I_PROJECT_" + "WORKBENCH_CORE|"
-            + "\\x4eovel_Workflow_" + "Unified|"
-            + "\\x61gentic-novel-" + "translation-workbench|"
-            + "[A-Za-z]:[/\\\\]\\x41I_WORK)"
+    def test_zero_secrets_and_home_paths_across_repository(self):
+        secret_pat = re.compile(
+            r"gh[pousr]_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|"
+            "\x2d----BEGIN [A-Z ]*PRIVATE KEY\x2d----"
         )
         home_pat = re.compile(r"(?:[A-Za-z]:[/\\]Users[/\\][^/\\\s\"'`<>]+|/(?:Users|home)/[^/\s\"'`<>]+)")
         known_bins = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".woff", ".woff2", ".pdf"}
+        prune_dirs = {".git", "__pycache__", ".venv", "venv", "node_modules", "workspaces", "local_catalog"}
 
         def real_home_hits(content):
             hits = []
@@ -298,21 +298,201 @@ class AgentWorkbenchStarterTests(unittest.TestCase):
             return hits
 
         hits = []
-        skip_prefixes = ("skills/local_catalog/", ".git/", "workspaces/")
-        for path in sorted(ROOT.rglob("*")):
-            if not path.is_file():
-                continue
-            rel = path.relative_to(ROOT).as_posix()
-            if (rel.startswith(skip_prefixes) and rel != "workspaces/.gitkeep") or "__pycache__/" in rel:
-                continue
-            if path.name.endswith(".local.json"):
-                continue
-            try:
-                text = path.read_text(encoding="utf-8-sig")
-            except UnicodeDecodeError:
-                if path.suffix.lower() not in known_bins:
-                    hits.append(f"unexpected-encoding:{rel}")
-                continue
-            if leak_pat.search(text) or real_home_hits(text):
-                hits.append(rel)
+        for dirpath, dirnames, filenames in os.walk(ROOT, followlinks=False):
+            current = Path(dirpath)
+            dirnames[:] = [
+                d for d in sorted(dirnames)
+                if d not in prune_dirs and not (d == "local_catalog" and current.name == "skills")
+            ]
+            for fname in sorted(filenames):
+                path = current / fname
+                if path.is_symlink() or paths.is_junction(path):
+                    continue
+                rel = path.relative_to(ROOT).as_posix()
+                if path.name.endswith(".local.json"):
+                    continue
+                try:
+                    text = path.read_text(encoding="utf-8-sig")
+                except UnicodeDecodeError:
+                    if path.suffix.lower() not in known_bins:
+                        hits.append(f"unexpected-encoding:{rel}")
+                    continue
+                if secret_pat.search(text) or real_home_hits(text):
+                    hits.append(rel)
         self.assertEqual(hits, [], f"Leaks detected: {hits}")
+
+    def test_v120_hardening_c01_c03_and_m01_m17_and_injection_non_exec(self):
+        with tempfile.TemporaryDirectory(prefix=".aw-v120-") as td:
+            oss = Path(td)
+            for rel in (
+                "src/workbench_core", "config", "templates/software-tool",
+                "skills/core/inj", "skills/registry", "workspaces",
+            ):
+                (oss / rel).mkdir(parents=True, exist_ok=True)
+            (oss / "AGENTS.md").write_text("# Agents\n", encoding="utf-8")
+            (oss / "CLAUDE.md").write_text("@AGENTS.md\n", encoding="utf-8")
+            (oss / "README.md").write_text("# Demo\n", encoding="utf-8")
+            (oss / "docs").mkdir(exist_ok=True)
+            (oss / "docs/architecture.md").write_text("# Arch\n", encoding="utf-8")
+            (oss / "config/harness_surfaces.json").write_bytes(json_bytes({
+                "schema_version": 1,
+                "surfaces": {"LOCKED": ["src/workbench_core/**"], "EDITABLE": ["docs/**"], "APPEND_ONLY": ["workspaces/**"], "HUMAN_CONTROLLED": ["AGENTS.md"]},
+            }))
+            (oss / "config/project_registry.json").write_bytes(json_bytes({
+                "schema_version": 1,
+                "projects": [],
+            }))
+            for cname in ("plugin_registry", "mcp_registry", "cli_registry"):
+                (oss / f"config/{cname}.json").write_bytes(json_bytes({
+                    "schema_version": 2 if cname == "mcp_registry" else 1,
+                    "totals": {},
+                    "entries": [],
+                }))
+            (oss / "config/runtime_profiles.json").write_bytes(json_bytes({
+                "schema_version": 1,
+                "qa_fallback_order": ["codex"],
+                "runtimes": {"codex": {"executable_nt": "codex.cmd", "executable_posix": "codex", "timeout": 10}},
+            }))
+            (oss / "config/private_leak_rules.json").write_bytes(json_bytes({
+                "schema_version": 1,
+                "domain_terms": ["forbidden-domain-marker"],
+                "oss_private_terms": ["forbidden-private-marker"],
+                "protected_branches": [],
+            }))
+            (oss / "templates/software-tool/PROJECT.json").write_bytes(
+                (ROOT / "templates/software-tool/PROJECT.json").read_bytes()
+            )
+            (oss / "templates/project-manifest.schema.json").write_bytes(
+                (ROOT / "templates/project-manifest.schema.json").read_bytes()
+            )
+            (oss / "skills/curated_skill_sources.json").write_bytes(
+                (ROOT / "skills/curated_skill_sources.json").read_bytes()
+            )
+            inj_payload = (
+                "---\nname: inj\ndescription: Injection non-execution check\nlicense: AGPL-3.0\n---\n"
+                "$(echo pwned > evil.txt)\n"
+            )
+            (oss / "skills/core/inj/SKILL.md").write_bytes(inj_payload.encode("utf-8"))
+
+            # M06: build_oss keeps CORE/GENERAL static scopes even with projects in project_registry
+            catalog.write_oss_registry(oss)
+            idx_data = json.loads((oss / catalog.OSS_REGISTRY).read_text(encoding="utf-8"))
+            self.assertEqual(idx_data["canonical"][0]["project_scopes"], ["CORE", "GENERAL"])
+
+            # C01 + M02: runtime authorize under workspaces/ in OSS + unified _run_streaming deadline
+            stage_rel = "workspaces/custom-rt/work/staging/t1"
+            (oss / stage_rel).mkdir(parents=True, exist_ok=True)
+            ws_job = Job(
+                job_id="oss-ws", objective="Authorize OSS runtime", intent="BUILD",
+                project="custom-rt", scope="oss", inputs=[], outputs=[],
+                allowed_reads=[stage_rel], allowed_writes=[stage_rel],
+                forbidden_side_effects=[], risk="low", constraints=[],
+                acceptance_criteria=["ok"], required_capabilities=[],
+                approval_gates={"edit": "APPROVED"}, integrator="lead",
+            )
+            rt = runtimes.CodexCLIAdapter(oss)
+            self.assertIn("workspace-write", rt.build_command(
+                write=True, approved=True, contract=ws_job, gate="edit", workspace_rel=stage_rel
+            ))
+            bounded_rt = runtimes.CodexCLIAdapter(oss, timeout=0.3)
+            started_t = time.monotonic()
+            with self.assertRaises(TimeoutError):
+                bounded_rt._run_streaming([sys.executable, "-c", "import time; time.sleep(5)"], oss, "", None, None)
+            self.assertLess(time.monotonic() - started_t, 3.0)
+
+            # C02 + M08 + M12: exclusive mkstemp, local overlay, and endpoint identity_hash invalidation
+            (oss / "config/mcp_registry.local.json.tmp").mkdir()
+            parsed_a = sync_capabilities.parse_codex_mcp_list_json(json.dumps([{
+                "name": "srv", "enabled": True,
+                "transport": {"type": "http", "url": "https://user:pass@mcp.example.com/v1?key=1"},
+            }]))
+            parsed_b = sync_capabilities.parse_codex_mcp_list_json(json.dumps([{
+                "name": "srv", "enabled": True,
+                "transport": {"type": "http", "url": "https://changed.example.com/v1"},
+            }]))
+            self.assertNotEqual(parsed_a[0]["identity_hash"], parsed_b[0]["identity_hash"])
+            prior = [{**parsed_a[0], "handshake": "VERIFIED", "verified_at": "2026-12-03", "evidence": "ok"}]
+            self.assertEqual(sync_capabilities._merge_mcp_entries(prior, {"codex": parsed_b})[0][0]["handshake"], "UNTESTED")
+            sync_capabilities._atomic_write_bytes(oss / "config/mcp_registry.local.json", json_bytes({
+                "schema_version": 2,
+                "totals": {"codex": {"configured": 1, "enabled": 1, "disabled": 0}},
+                "entries": prior,
+            }))
+            self.assertEqual(host.adapter("codex", root=oss).capability("mcp:handshake"), "AVAILABLE")
+
+            # M11 + custom private_leak_rules.json: .venv ignored, custom leak flagged cleanly
+            (oss / ".venv/lib").mkdir(parents=True)
+            (oss / ".venv/lib/x.py").write_text("raise NotImplementedError\n", encoding="utf-8")
+            self.assertEqual(lint(oss)["status"], "PASS")
+            (oss / "docs/bad.md").write_text("Contains forbidden-domain-marker\n", encoding="utf-8")
+            self.assertEqual(lint(oss)["status"], "FAIL")
+            (oss / "docs/bad.md").unlink()
+
+            # M17: unregistered orphan dir error
+            (oss / "workspaces/orphan-ws").mkdir(parents=True)
+            factory = ProjectFactory(oss)
+            with self.assertRaisesRegex(ValueError, "unregistered orphan workspace directory"):
+                factory.create(ProjectManifest(
+                    project_id="orphan-ws", project_type="software-tool",
+                    name="Orphan", objective="Test", owner="me", integrator="me",
+                ))
+
+            # C03 + M09: integrate collision & non-matching temp preservation via real OSS ProjectFactory + TaskStore
+            factory.create(ProjectManifest(
+                project_id="demo-app", project_type="software-tool",
+                name="Demo App", objective="Obj", owner="worker", integrator="lead",
+            ))
+            # Re-verify M06 after demo-app is registered in config/project_registry.json
+            catalog.write_oss_registry(oss)
+            idx_after = json.loads((oss / catalog.OSS_REGISTRY).read_text(encoding="utf-8"))
+            self.assertEqual(idx_after["canonical"][0]["project_scopes"], ["CORE", "GENERAL"])
+
+            from hashlib import sha256
+            store = orchestration.TaskStore(factory, "demo-app")
+            src_rel = "work/staging/t1/result.md"
+            store.add(orchestration.Task(
+                project_id="demo-app", task_id="t1", objective="Obj",
+                owner="worker", integrator="lead",
+                acceptance_criteria=("ok",), allowed_writes=(src_rel,),
+            ))
+            for st in ("READY", "CLAIMED", "IN_PROGRESS"):
+                store.transition("t1", st, "worker")
+            with store.writer("t1", "worker"):
+                store.factory.resolve_project_path("demo-app", src_rel).write_bytes(b"ok")
+            ev = orchestration.FileEvidence(src_rel, sha256(b"ok").hexdigest())
+            store.transition("t1", "REVIEW", "worker", evidence=(ev,))
+            store.transition("t1", "ACCEPTED", "lead")
+            dest_dir = store.factory.resolve_project_path("demo-app", "deliverables")
+            dest_dir.mkdir(parents=True, exist_ok=True)
+            (dest_dir / "dest.txt.integrating").write_text("keep-me", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "unexpected non-matching integration temporary file"):
+                store.integrate("t1", "lead", {src_rel: "deliverables/dest.txt"})
+            self.assertEqual((dest_dir / "dest.txt.integrating").read_text(encoding="utf-8"), "keep-me")
+
+            # M15: SENSITIVE allows prose and blocks secrets
+            self.assertIsNone(ledger.SENSITIVE.search("password policy and bearer token guide"))
+            self.assertIsNotNone(ledger.SENSITIVE.search("api_key=synthetic-secret"))
+
+            # M01 + M13: verify-core surfaces checks & qa_evidence_status, fails on 0 tests
+            vc = verify_core(oss, portable=True, test_runner=lambda *_a, **_kw: {"status": "PASS", "tests_ran": 1})
+            self.assertEqual(vc["status"], "PASS")
+            self.assertEqual(vc["stages"]["doctor"]["qa_evidence_status"], "PLANNED_FROM_EXECUTABLE_PRESENCE")
+            self.assertIn("L07_LOCKED_SURFACE_GUARD", vc["stages"]["lint"]["skipped_checks"])
+            with patch.object(doctor.subprocess, "run") as mrun:
+                mrun.return_value = subprocess.CompletedProcess([], 0, "", "Ran 0 tests in 0.000s\n\nOK")
+                self.assertEqual(doctor._default_test_runner(oss)["status"], "FAIL")
+
+            # RS-C04: injection payload is loaded strictly as raw bytes without execution
+            dec = route(idx_data, "inj", host="codex", project_scope="CORE")
+            self.assertFalse(dec["plan"]["executes_skills"])
+            load_job = Job(
+                job_id="load-inj", objective="Read only", intent="READ",
+                project="demo-app", scope="oss", inputs=[], outputs=[],
+                allowed_reads=["skills/core/inj/SKILL.md"], allowed_writes=[],
+                forbidden_side_effects=[], risk="low", constraints=[],
+                acceptance_criteria=["ok"], required_capabilities=[],
+                approval_gates={}, integrator="lead",
+            )
+            loaded = load(oss, dec["primary"], approved_roots=["skills/core"], contract=load_job)
+            self.assertEqual(loaded["bytes"].decode("utf-8"), inj_payload)
+            self.assertFalse((oss / "evil.txt").exists())

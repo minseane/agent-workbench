@@ -19,7 +19,12 @@ CODES = {
     "VERIFICATION_FAILURE","IMPROVEMENT_CANDIDATE","INPUT_FAILURE",
 }
 OUTCOMES = {"PASS","FAIL","HOLD","RECORDED","OBSERVED"}
-SENSITIVE = re.compile(r"(?i)(api[-_]?key|secret|password|bearer|gh[pousr]_|sk-[a-z0-9]{8})")
+SENSITIVE = re.compile(
+    r"(?i)(?:(?:api[-_]?key|secret(?:[-_]?key)?|password|access[-_]?token|private[-_]?key)[\"']?\s*[:=]\s*\S+|"
+    r"\bbearer\s+(?:(?=[A-Za-z0-9._\-+/=]*[0-9._\-+/=])[A-Za-z0-9._\-+/=]{8,}|[A-Za-z0-9._\-+/=]{16,})|"
+    r"gh[pousr]_[A-Za-z0-9_]{8,}|sk-[A-Za-z0-9]{8,}|"
+    r"AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----)"
+)
 
 def _serialize(event):
     return json.dumps(event, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")

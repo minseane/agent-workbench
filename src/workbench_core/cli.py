@@ -77,6 +77,7 @@ def _routing_context():
         "mechanisms": mechanisms,
         "valid_scopes": valid_scopes,
         "scope_aliases": scope_aliases,
+        "root": ROOT,
     }
 
 def _bind_selection(item, original):
@@ -89,7 +90,7 @@ def _bind_selection(item, original):
         raise ValueError(f"selection path/hash differs from original manifest: {item['id']}")
 
 def _selection(index, skill_id, host):
-    selected = route(index, skill_id, host=host)
+    selected = route(index, skill_id, host=host, root=ROOT)
     item = selected["primary"]
     if not item or item["id"].casefold() != skill_id.casefold():
         raise ValueError(f"Skill unavailable for load: {skill_id} ({selected['status']})")
@@ -259,11 +260,14 @@ def parser():
     verify_core_cmd.add_argument("--portable", action="store_true")
     verify_core_cmd.add_argument("--check-bridges", action="store_true")
     verify_core_cmd.add_argument("--check-diff", action="store_true")
+    verify_core_cmd.add_argument("--base-ref", help="Optional git base ref for L07 diff check")
     verify_core_cmd.add_argument("--allow-locked-job", action="store_true")
     verify_core_cmd.add_argument("--skip-tests", action="store_true")
     lint_cmd = commands.add_parser("lint")
+    lint_cmd.add_argument("--portable", action="store_true")
     lint_cmd.add_argument("--check-bridges", action="store_true")
     lint_cmd.add_argument("--check-diff", action="store_true")
+    lint_cmd.add_argument("--base-ref", help="Optional git base ref for L07 diff check")
     lint_cmd.add_argument("--allow-locked-job", action="store_true")
     sync_cmd = commands.add_parser("sync-capabilities")
     sync_cmd.add_argument("--dry-run", action="store_true")
@@ -607,7 +611,7 @@ def dispatch(args):
         inventory(ROOT)
         return {"path": index_path, "mode": "full", "counts": catalog.validate(ROOT, index_path), "status": "PASS"}, 0
     if command in {"host","capability"}:
-        host = adapter(args.host)
+        host = adapter(args.host, root=ROOT)
         if command == "host":
             return asdict(host), 0
         return {"host":args.host, "name":args.name, "status":host.capability(args.name), "evidence":host.evidence}, 0
@@ -620,8 +624,9 @@ def dispatch(args):
     if command == "eval":
         suite = unittest.defaultTestLoader.discover(str(ROOT / LAYOUT.tests_dir))
         result = unittest.TextTestRunner(stream=sys.stderr, verbosity=2).run(suite)
+        ok = result.wasSuccessful() and result.testsRun > 0
         return {"tests":result.testsRun, "failures":len(result.failures), "errors":len(result.errors),
-                "skipped":len(result.skipped), "status":"PASS" if result.wasSuccessful() else "FAIL"}, int(not result.wasSuccessful())
+                "skipped":len(result.skipped), "status":"PASS" if ok else "FAIL"}, int(not ok)
     if command == "doctor":
         report = run_doctor(ROOT)
         return report, 0 if report["status"] == "PASS" else 3
@@ -633,6 +638,7 @@ def dispatch(args):
             check_diff=args.check_diff,
             allow_locked_job=args.allow_locked_job,
             skip_tests=args.skip_tests,
+            base_ref=args.base_ref,
         )
         return report, 0 if report["status"] == "PASS" else 3
     if command == "lint":
@@ -641,6 +647,8 @@ def dispatch(args):
             check_bridges=args.check_bridges,
             check_diff=args.check_diff,
             allow_locked_job=args.allow_locked_job,
+            portable=args.portable,
+            base_ref=args.base_ref,
         )
         return report, 0 if report["status"] == "PASS" else 3
     if command == "skills-sync":

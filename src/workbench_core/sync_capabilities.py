@@ -1,10 +1,13 @@
 """Safe read-only synchronization of live ADE CLI and MCP capability registries."""
 from datetime import date
+import hashlib
 import json
 import os
 from pathlib import Path
 import re
 import subprocess
+import tempfile
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from .host import MCP_TYPES, _validate_cli_table, _validate_mcp_table
 from .layout import detect_layout, discover_repo_root
@@ -92,6 +95,34 @@ def _run_probe(executable, args=(), *, timeout=15, workspace=None):
     return proc.returncode, proc.stdout or "", proc.stderr or ""
 
 
+_SENSITIVE_QUERY_KEYS = frozenset({
+    "access_token", "api_key", "apikey", "auth", "authorization",
+    "key", "password", "passwd", "secret", "sig", "signature", "token",
+})
+
+
+def _sanitize_mcp_url(raw_url):
+    text = raw_url.strip()
+    parsed = urlsplit(text)
+    if not parsed.scheme or not parsed.hostname:
+        return text.split("?", 1)[0].split("#", 1)[0]
+    host = parsed.hostname.casefold()
+    if ":" in host and not host.startswith("["):
+        host = f"[{host}]"
+    netloc = f"{host}:{parsed.port}" if parsed.port is not None else host
+    filtered_q = sorted(
+        (k, v) for k, v in parse_qsl(parsed.query, keep_blank_values=True)
+        if k.casefold() not in _SENSITIVE_QUERY_KEYS
+    )
+    query = urlencode(filtered_q)
+    return urlunsplit((parsed.scheme.casefold(), netloc, parsed.path or "/", query, ""))
+
+
+def _mcp_identity_hash(mcp_type, descriptor):
+    payload = json_bytes({"type": mcp_type, "descriptor": descriptor})
+    return hashlib.sha256(payload).hexdigest()
+
+
 def parse_agy_mcp_list(stdout):
     entries = []
     saw_header = False
@@ -120,6 +151,7 @@ def parse_agy_mcp_list(stdout):
             "evidence": None,
             "handshake": "DISABLED" if not enabled else "UNTESTED",
             "host": "antigravity",
+            "identity_hash": None,
             "name": name,
             "source": "user_config",
             "type": mcp_type,
@@ -151,6 +183,12 @@ def parse_claude_mcp_list(stdout, *, observed_date=None):
         name, target, status_text = match.group(1), match.group(2), match.group(3)
         connected = bool(re.search(r"\bconnected\b", status_text, re.IGNORECASE)) and "disconnect" not in status_text.casefold()
         mcp_type = "http" if "(HTTP)" in target or "(HTTP)" in status_text else "stdio"
+        clean_target = re.sub(r"\s*\((?:HTTP|SSE)\)\s*$", "", target.strip(), flags=re.IGNORECASE)
+        descriptor = (
+            {"url": _sanitize_mcp_url(clean_target)}
+            if mcp_type != "stdio" or "://" in clean_target
+            else {"target": clean_target}
+        )
         entries.append({
             "auth_kind": None,
             "enabled": True,
@@ -161,6 +199,7 @@ def parse_claude_mcp_list(stdout, *, observed_date=None):
             ),
             "handshake": "PROTOCOL_OK" if connected else "FAILED",
             "host": "claude-code",
+            "identity_hash": _mcp_identity_hash(mcp_type, descriptor),
             "name": name,
             "source": "user_config",
             "type": mcp_type,
@@ -179,15 +218,29 @@ def parse_codex_mcp_list_json(stdout):
     for item in payload:
         enabled = bool(item["enabled"])
         transport = item.get("transport") or {}
+        mcp_type = transport.get("type", "stdio")
+        if transport.get("url"):
+            id_hash = _mcp_identity_hash(mcp_type, {"url": _sanitize_mcp_url(str(transport["url"]))})
+        elif transport.get("command") is not None:
+            id_hash = _mcp_identity_hash(
+                mcp_type,
+                {
+                    "command": str(transport.get("command")),
+                    "args": [str(arg) for arg in (transport.get("args") or ())],
+                },
+            )
+        else:
+            id_hash = None
         entries.append({
             "auth_kind": item.get("auth_status"),
             "enabled": enabled,
             "evidence": None,
             "handshake": "DISABLED" if not enabled else "UNTESTED",
             "host": "codex",
+            "identity_hash": id_hash,
             "name": item["name"],
             "source": "user_config",
-            "type": transport.get("type", "stdio"),
+            "type": mcp_type,
             "verified_at": None,
         })
     return entries
@@ -210,8 +263,18 @@ def _merge_mcp_entries(existing_entries, probed_by_host):
             prior = existing_map.get(key)
             record = dict(fresh)
             if prior:
+                prior_hash = prior.get("identity_hash")
+                fresh_hash = record.get("identity_hash")
+                if prior_hash is not None or fresh_hash is not None:
+                    identity_matched = prior_hash == fresh_hash
+                else:
+                    identity_matched = (
+                        record.get("type") not in {"http", "sse", "streamable_http"}
+                        and prior.get("host") == "antigravity"
+                    )
                 same_identity = (
-                    prior.get("type") == record.get("type")
+                    identity_matched
+                    and prior.get("type") == record.get("type")
                     and prior.get("source") == record.get("source")
                     and (
                         prior.get("auth_kind") == record.get("auth_kind")
@@ -287,20 +350,16 @@ def _read_registry_prefer_local(root, kind):
 
 
 def _atomic_write_bytes(target_path, payload):
-    """Publish one file atomically via temp + fsync + os.replace."""
+    """Publish one file atomically via an exclusive temp file + fsync + os.replace."""
     target = Path(target_path)
-    tmp_path = target.with_name(target.name + ".tmp")
     target.parent.mkdir(parents=True, exist_ok=True)
-    with tmp_path.open("wb") as stream:
-        try:
+    fd, tmp_name = tempfile.mkstemp(dir=target.parent, prefix=f".{target.name}.", suffix=".tmp")
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "wb") as stream:
             stream.write(payload)
             stream.flush()
             os.fsync(stream.fileno())
-        except BaseException:
-            stream.close()
-            tmp_path.unlink(missing_ok=True)
-            raise
-    try:
         os.replace(tmp_path, target)
     except BaseException:
         tmp_path.unlink(missing_ok=True)

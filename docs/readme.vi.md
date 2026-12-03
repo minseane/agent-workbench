@@ -8,7 +8,7 @@
 
 Dán prompt sau cho Claude Code, Antigravity, Cursor hoặc Codex khi mở repo:
 
-> Đọc `AGENTS.md` và xem lướt `skills/registry/skills_catalog_compact.json`. Chạy `python wb.py --json verify-core --portable`, sau đó dịch nhu cầu thành từ khóa kỹ thuật tiếng Anh ngắn gọn rồi gọi `python wb.py --json route "<query>"` và nạp skill đã kiểm băm SHA-256 qua `load`.
+> Đọc `AGENTS.md` và xem lướt `skills/registry/skills_catalog_compact.json`. Chạy `python wb.py --json verify-core --portable`, dịch nhu cầu thành từ khóa kỹ thuật tiếng Anh rồi gọi `python wb.py --json route "<query>"`, sau đó nạp skill đã kiểm băm SHA-256 qua `python wb.py --json load <skill_id> --job <JOB.json>`.
 
 ## Tính Năng Cốt Lõi
 
@@ -37,6 +37,7 @@ python -B wb.py --json verify-core
 | `python wb.py --json doctor` | Kiểm tra môi trường, cảnh báo độ dài đường dẫn Windows, lint, catalog và QA fallback |
 | `python wb.py --json verify-core` | Chạy cổng kiểm chứng đầy đủ: `lint -> validate -> doctor -> unittest` |
 | `python wb.py --json route "<query>"` | Định tuyến truy vấn kỹ thuật tiếng Anh tới các skill phù hợp |
+| `python wb.py --json load <skill_id> --job <JOB.json>` | Nạp nội dung skill kiểm băm SHA-256 trong phạm vi JOB |
 | `python wb.py --json validate` | Kiểm tra registry, SHA-256 và giấy phép của toàn bộ skill |
 | `python wb.py --json build-registry` | Tạo lại `skills_index.json` & `skills_catalog_compact.json` sau khi chỉnh sửa skill |
 | `python wb.py --json skills-sync --list` | Liệt kê danh sách nguồn skill mở rộng |

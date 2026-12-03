@@ -2,6 +2,7 @@
 import fnmatch
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -19,21 +20,12 @@ _STUB_RE = re.compile(
     "\\bNotImplemented" + "Error\\b|\\bbreak" + "point\\s*\\(|\\bpdb\\.set_" + "trace\\s*\\(",
     re.MULTILINE,
 )
-_DOMAIN_LEAK_RE = re.compile(
-    "(?i)\\b(?:"
-    + "\\x74u\\s+ti\\xean|\\x68\\xe1n\\s+vi\\u1ec7t|\\x74i\\u1ec3u\\s+thuy\\u1ebft|"
-    + "\\x63onvert\\s+truy\\u1ec7n|\\x78\\u01b0ng\\s+h\\xf4|\\x63h\\u01b0\\u01a1ng\\s+truy\\u1ec7n|"
-    + "\\x67lossary_novel|\\x68sr|\\x67enshin|\\x74clt)\\b"
-)
 _FORBIDDEN_ALIASES = frozenset({"\x66lash_lite", "\x66lash", "\x70ro"})
-_OSS_PRIVATE_LEAK_RE = re.compile(
-    "(?i)(?:"
-    + "\\x6bhanhquoc" + "dz2006|"
-    + "\\x41I_PROJECT_" + "WORKBENCH_CORE|"
-    + "\\x4eovel_Workflow_" + "Unified|"
-    + "\\x61gentic-novel-" + "translation-workbench)"
-)
 _FORBIDDEN_ALIAS_RE = re.compile(r"\b(?:\x66lash_lite|\x66lash|\x70ro)\b")
+_IGNORED_SCAN_PARTS = frozenset({
+    "__pycache__", ".git", ".venv", "venv", "node_modules",
+    "workspaces", "local_catalog", "source_archives", "work", "data",
+})
 _INSTRUCTION_CAPS = (
     ("AGENTS.md", 120),
     ("README.md", 80),
@@ -125,13 +117,79 @@ def _check_instruction_budget(root, layout=None):
 _LINTER_REL_PATHS = frozenset()
 
 
+def _load_leak_rules(root, layout=None):
+    layout = layout or detect_layout(root)
+    candidates = [
+        Path(root) / layout.config_dir / "private_leak_rules.json",
+        Path(__file__).resolve().parents[2] / "config" / "private_leak_rules.json",
+    ]
+    data = {}
+    for candidate in candidates:
+        if candidate.is_file():
+            data = json.loads(candidate.read_text(encoding="utf-8-sig"))
+            break
+    domain_terms = [t for t in data.get("domain_terms", []) if isinstance(t, str) and t]
+    oss_terms = [t for t in data.get("oss_private_terms", []) if isinstance(t, str) and t]
+    protected_branches = frozenset(
+        t for t in data.get("protected_branches", []) if isinstance(t, str) and t
+    )
+    domain_re = re.compile(r"(?i)\b(?:" + "|".join(domain_terms) + r")\b") if domain_terms else None
+    oss_private_re = re.compile(r"(?i)(?:" + "|".join(oss_terms) + r")") if oss_terms else None
+    return domain_re, oss_private_re, protected_branches
+
+
+def _safe_load_leak_rules(root, layout=None):
+    try:
+        return _load_leak_rules(root, layout)
+    except (OSError, ValueError, json.JSONDecodeError, re.error):
+        return None, None, frozenset()
+
+
+def _match_recursive_suffix(rel_parts, suffix):
+    if "/" not in suffix:
+        return bool(rel_parts) and fnmatch.fnmatchcase(rel_parts[-1], suffix)
+    return any(fnmatch.fnmatchcase("/".join(rel_parts[idx:]), suffix) for idx in range(len(rel_parts)))
+
+
 def _iter_core_scan_files(root, patterns, *, exclude_rels=(), exclude_names=()):
     seen = set()
     for pattern in patterns:
-        for path in sorted(root.glob(pattern)):
-            if not path.is_file() or path in seen:
+        pat = pattern.replace("\\", "/")
+        if pat.startswith("**/") or "/**/" in pat:
+            if pat.startswith("**/"):
+                prefix_rel, suffix = "", pat[3:]
+            else:
+                prefix_rel, suffix = pat.split("/**/", 1)
+            base = root / prefix_rel if prefix_rel else root
+            if not base.is_dir() or base.is_symlink() or is_junction(base):
+                continue
+            matched = []
+            for dirpath, dirnames, filenames in os.walk(base, followlinks=False):
+                current_dir = Path(dirpath)
+                kept = []
+                for dname in sorted(dirnames):
+                    if dname in _IGNORED_SCAN_PARTS:
+                        continue
+                    sub = current_dir / dname
+                    if sub.is_symlink() or is_junction(sub):
+                        continue
+                    kept.append(dname)
+                dirnames[:] = kept
+                for fname in sorted(filenames):
+                    cand = current_dir / fname
+                    rel_parts = cand.relative_to(base).parts
+                    if _match_recursive_suffix(rel_parts, suffix):
+                        matched.append(cand)
+            candidates = sorted(matched)
+        else:
+            candidates = sorted(root.glob(pat))
+
+        for path in candidates:
+            if not path.is_file() or path in seen or path.is_symlink() or is_junction(path):
                 continue
             rel = path.relative_to(root).as_posix()
+            if any(part in _IGNORED_SCAN_PARTS for part in path.relative_to(root).parts[:-1]):
+                continue
             if rel in exclude_rels or path.name in exclude_names:
                 continue
             seen.add(path)
@@ -172,13 +230,14 @@ def _check_zero_stubs(root, layout=None):
     return findings
 
 
-def _check_registry_invariants(root, layout=None):
+def _check_registry_invariants(root, layout=None, *, portable=False):
     layout = layout or detect_layout(root)
     errors = []
     try:
-        # Validate both tracked neutral baseline and merged local overrides (if present)
-        inventory(root, include_local=False)
-        tables = inventory(root, include_local=True)
+        # Validate tracked neutral baseline and (when not portable) merged local overrides.
+        tables = inventory(root, include_local=False)
+        if not portable:
+            tables = inventory(root, include_local=True)
     except (OSError, ValueError, KeyError, json.JSONDecodeError) as exc:
         return [f"capability inventory error: {exc}"]
 
@@ -215,6 +274,19 @@ def _check_registry_invariants(root, layout=None):
         except (OSError, ValueError, json.JSONDecodeError) as exc:
             errors.append(f"runtime_profiles invalid: {exc}")
 
+    if (root / f"{cfg_dir}/private_leak_rules.json").is_file():
+        try:
+            rules_obj = read_json(root, f"{cfg_dir}/private_leak_rules.json")
+            if rules_obj.get("schema_version") != 1:
+                errors.append("private_leak_rules.json schema_version must be 1")
+            for key in ("domain_terms", "oss_private_terms", "protected_branches"):
+                val = rules_obj.get(key, [])
+                if not isinstance(val, list) or not all(isinstance(x, str) and x for x in val):
+                    errors.append(f"private_leak_rules.json {key} must be a list of non-empty strings")
+            _load_leak_rules(root, layout)
+        except (OSError, ValueError, json.JSONDecodeError, re.error) as exc:
+            errors.append(f"private_leak_rules.json invalid: {exc}")
+
     if layout.mode == "core":
         mech_rel = "02_SKILL_LIBRARY/registry/MECHANISM_REGISTRY_V0.1.json"
         if (root / mech_rel).is_file():
@@ -247,15 +319,15 @@ def _check_no_core_duplication(root, layout=None):
     projects_dir = root / layout.projects_dir
     if not projects_dir.is_dir():
         return []
+    _, _, protected_branches = _safe_load_leak_rules(root, layout)
     findings = []
     forbidden_dirs = {"workbench_core", "03_CAPABILITY_ROUTING", "02_SKILL_LIBRARY"}
-    skip_walk_dirs = {".git", "__pycache__", "node_modules", "work", "data", "novels", "corpus"}
+    skip_walk_dirs = {".git", "__pycache__", "node_modules", ".venv", "venv", "work", "data", "novels", "corpus"}
     for branch in sorted(projects_dir.iterdir()):
         if not branch.is_dir() or branch.is_symlink() or is_junction(branch):
             continue
         # Core legacy guard: avoid deep data traversal inside protected parent branch directories.
-        protected_branch = "\x61gentic-novel-" + "translation-workbench"
-        if layout.mode == "core" and branch.name == protected_branch:
+        if layout.mode == "core" and branch.name in protected_branches:
             for marker in _CORE_DUPLICATION_MARKERS:
                 if (branch / marker).exists():
                     findings.append(f"10_PROJECTS/{branch.name}/{marker}: Core duplication forbidden")
@@ -312,14 +384,21 @@ def _check_domain_leakage(root, layout=None):
         allowlisted_names = (
             "R_WORKBENCH_HARNESS_BENCHMARK_AND_CORE_V2_PROPOSAL_2026-12-02.md",
         )
+    try:
+        domain_re, oss_private_re, _ = _load_leak_rules(root, layout)
+    except (OSError, ValueError, json.JSONDecodeError, re.error) as exc:
+        return [f"private_leak_rules.json invalid: {exc}"]
+    if domain_re is None and (layout.mode != "oss" or oss_private_re is None):
+        return []
     findings = []
-    for path in _iter_core_scan_files(root, patterns, exclude_rels=_LINTER_REL_PATHS, exclude_names=allowlisted_names):
+    scan_excludes = tuple(allowlisted_names) + ("private_leak_rules.json",)
+    for path in _iter_core_scan_files(root, patterns, exclude_rels=_LINTER_REL_PATHS, exclude_names=scan_excludes):
         if path.name.endswith(".local.json"):
             continue
         text = path.read_text(encoding="utf-8-sig")
-        matches = _DOMAIN_LEAK_RE.findall(text)
-        if layout.mode == "oss":
-            matches.extend(_OSS_PRIVATE_LEAK_RE.findall(text))
+        matches = domain_re.findall(text) if domain_re is not None else []
+        if layout.mode == "oss" and oss_private_re is not None:
+            matches.extend(oss_private_re.findall(text))
         if matches:
             rel = path.relative_to(root).as_posix()
             findings.append(f"{rel}: domain leakage term(s) {sorted(set(matches))}")
@@ -385,10 +464,13 @@ def _check_bridge_hygiene(root, *, bridge_dirs=None):
     return findings
 
 
-def _check_locked_surface_diff(root, layout=None, *, allow_locked_job=False):
+def _check_locked_surface_diff(root, layout=None, *, allow_locked_job=False, base_ref=None):
     layout = layout or detect_layout(root)
     if not (root / ".git").exists():
         return "SKIP", [], "no .git repository at root"
+    if base_ref is not None:
+        if not isinstance(base_ref, str) or not base_ref.strip() or base_ref.startswith("-") or "\0" in base_ref:
+            return "FAIL", [f"invalid base_ref: {base_ref!r}"], ""
     try:
         proc = subprocess.run(
             ["git", "-C", str(root), "status", "--porcelain=v1", "-z"],
@@ -423,6 +505,27 @@ def _check_locked_surface_diff(root, layout=None, *, allow_locked_job=False):
             idx += 1
         for candidate in paths_to_check:
             if _match_surface(candidate, locked_patterns) and candidate not in touched:
+                touched.append(candidate)
+    if base_ref:
+        try:
+            diff_proc = subprocess.run(
+                ["git", "-C", str(root), "diff", "--no-renames", "--name-only", "-z", f"{base_ref}...HEAD"],
+                shell=False,
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=10,
+                check=False,
+            )
+        except (OSError, subprocess.SubprocessError) as exc:
+            return "FAIL", [f"git diff {base_ref}...HEAD unavailable: {exc}"], ""
+        if diff_proc.returncode != 0:
+            detail = (diff_proc.stderr or diff_proc.stdout or "").strip()
+            return "FAIL", [f"git diff {base_ref}...HEAD failed (rc={diff_proc.returncode}): {detail}"], ""
+        for candidate in diff_proc.stdout.split("\0"):
+            if candidate and _match_surface(candidate, locked_patterns) and candidate not in touched:
                 touched.append(candidate)
     if touched and not allow_locked_job:
         return "FAIL", [f"LOCKED surface modified without --allow-locked-job: {p}" for p in touched], ""
@@ -539,14 +642,16 @@ def _check_secret_pii_and_portability(root, layout=None):
         if secret_hit:
             findings.append(f"SECRET_PATTERN [{rel}]: secret/token-like pattern detected")
 
+    _, oss_private_re, _ = _safe_load_leak_rules(root, layout)
     for path in _iter_core_scan_files(root, home_patterns, exclude_rels=_LINTER_REL_PATHS):
         if path.name.endswith(".local.json"):
             continue
         text = path.read_text(encoding="utf-8-sig")
         rel = path.relative_to(root).as_posix()
         matches = _real_home_path_hits(text)
-        if layout.mode == "oss":
-            matches.extend(_OSS_PRIVATE_LEAK_RE.findall(text))
+        check_private = layout.mode == "oss" and oss_private_re is not None and path.name != "private_leak_rules.json"
+        if check_private:
+            matches.extend(oss_private_re.findall(text))
         if not matches and path.suffix.lower() == ".json":
             try:
                 parsed = json.loads(text)
@@ -555,8 +660,8 @@ def _check_secret_pii_and_portability(root, layout=None):
             if parsed is not None:
                 for _, val in _iter_json_items(parsed):
                     matches.extend(_real_home_path_hits(val))
-                    if layout.mode == "oss":
-                        matches.extend(_OSS_PRIVATE_LEAK_RE.findall(val))
+                    if check_private:
+                        matches.extend(oss_private_re.findall(val))
         if matches:
             findings.append(f"HOME_PATH_LEAK [{rel}]: {sorted(set(matches))[:3]}")
 
@@ -608,7 +713,8 @@ def _check_secret_pii_and_portability(root, layout=None):
     return findings
 
 
-def lint(root, *, check_bridges=False, check_diff=False, allow_locked_job=False, bridge_dirs=None):
+def lint(root, *, check_bridges=False, check_diff=False, allow_locked_job=False,
+         bridge_dirs=None, portable=False, base_ref=None):
     started = time.perf_counter()
     root_path = Path(root).resolve(strict=True)
     layout = detect_layout(root_path)
@@ -631,7 +737,7 @@ def lint(root, *, check_bridges=False, check_diff=False, allow_locked_job=False,
 
     record("L01_INSTRUCTION_BUDGET", _check_instruction_budget(root_path, layout))
     record("L02_ZERO_STUBS", _check_zero_stubs(root_path, layout))
-    record("L03_REGISTRY_INVARIANTS", _check_registry_invariants(root_path, layout))
+    record("L03_REGISTRY_INVARIANTS", _check_registry_invariants(root_path, layout, portable=portable))
     record("L04_NO_CORE_DUPLICATION_IN_BRANCHES", _check_no_core_duplication(root_path, layout))
     record("L05_NO_DOMAIN_LEAKAGE_IN_CORE", _check_domain_leakage(root_path, layout))
     if layout.mode == "oss":
@@ -644,7 +750,7 @@ def lint(root, *, check_bridges=False, check_diff=False, allow_locked_job=False,
         record("L07_LOCKED_SURFACE_GUARD", [], skipped_note="pass --check-diff to inspect git diff")
     else:
         status, l07_issues, note = _check_locked_surface_diff(
-            root_path, layout, allow_locked_job=allow_locked_job
+            root_path, layout, allow_locked_job=allow_locked_job, base_ref=base_ref
         )
         if status == "SKIP":
             record("L07_LOCKED_SURFACE_GUARD", [], skipped_note=note)

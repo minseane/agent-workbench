@@ -139,6 +139,7 @@ def sync_curated_source(root, source_id, *, dry_run=False, urlopen_fn=None):
     if dry_run:
         return {
             "status": "DRY_RUN",
+            "activation": "DRY_RUN_STAGED_ONLY",
             "source_id": source_id,
             "repo": entry["repo"],
             "ref": entry["ref"],
@@ -251,6 +252,7 @@ def sync_curated_source(root, source_id, *, dry_run=False, urlopen_fn=None):
 
     return {
         "status": "SYNCED",
+        "activation": "STAGED_ONLY_NOT_AUTO_ROUTED",
         "source_id": source_id,
         "repo": entry["repo"],
         "ref": entry["ref"],
