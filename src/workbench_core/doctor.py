@@ -9,7 +9,7 @@ import sys
 import time
 
 from . import catalog
-from .host import inventory
+from .host import inventory, resolve_host
 from .layout import detect_layout
 from .linter import lint
 from .paths import resolve_library_root
@@ -61,6 +61,7 @@ def run_doctor(root, *, which_fn=None, os_name=None, portable=None):
         }
 
     qa_fallback = resolve_qa_runtime(root_path, which_fn=finder, os_name=target_os, include_local=include_local)
+    detected_host, detected_host_source = resolve_host(None)
     path_warnings = []
     if target_os == "nt" and len(str(root_path)) > 120:
         path_warnings.append(
@@ -70,6 +71,8 @@ def run_doctor(root, *, which_fn=None, os_name=None, portable=None):
     return {
         "status": lint_report["status"],
         "layout": layout.mode,
+        "detected_host": detected_host,
+        "detected_host_source": detected_host_source,
         "os_name": target_os,
         "platform": sys.platform,
         "python_version": platform.python_version(),
@@ -200,6 +203,8 @@ def verify_core(root, *, portable=False, check_bridges=False, check_diff=False,
     stages["doctor"] = {
         "status": doc_report["status"],
         "catalog_mode": doc_report["catalog_mode"],
+        "detected_host": doc_report["detected_host"],
+        "detected_host_source": doc_report["detected_host_source"],
         "qa_selected": doc_report["qa_fallback"]["selected"],
         "qa_provenance": doc_report["qa_fallback"]["provenance"],
         "qa_evidence_status": doc_report["qa_fallback"].get("evidence_status"),

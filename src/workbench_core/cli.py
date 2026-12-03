@@ -12,7 +12,7 @@ import unittest
 from . import catalog
 from .checkpoints import CheckpointStore
 from .doctor import run_doctor, verify_core
-from .host import adapter, inventory
+from .host import adapter, inventory, resolve_host
 from .layout import detect_layout, discover_repo_root
 from .ledger import CODES, Ledger
 from .linter import lint
@@ -21,7 +21,7 @@ from .models import Job
 from .orchestration import TRANSITIONS, FileEvidence, Task, TaskStore, WorkPackage
 from .projects import (
     FACTORY, PROJECTS, PROJECT_TYPES, REGISTRY, ProjectFactory, ProjectManifest,
-    branch_relative, confined, evidence_path, file_hash, slug,
+    bootstrap_job_contract, branch_relative, confined, evidence_path, file_hash, slug,
 )
 from .paths import digest, json_bytes, read_json, relative, stable_read, within
 from .router import route
@@ -99,9 +99,10 @@ def _selection(index, skill_id, host):
     return item
 
 def _job(path):
-    rel = _scope(path, LAYOUT.qa_dir, ".json")
+    qa_dir = detect_layout(ROOT).qa_dir
+    rel = _scope(path, qa_dir, ".json")
     if not re.fullmatch(r"(?i)job(?:[-_][a-z0-9_.-]+)?\.json", Path(rel).name):
-        raise ValueError(f"JOB contract must be stored under {LAYOUT.qa_dir} with a JOB*.json filename")
+        raise ValueError(f"JOB contract must be stored under {qa_dir} with a JOB*.json filename")
     value = Job.from_dict(json.loads(confined(ROOT, rel).read_text(encoding="utf-8-sig")))
     if not value.allows(rel):
         raise ValueError("JOB must allow reading its own contract")
@@ -133,7 +134,7 @@ def _public(value, *, include_bytes=True):
 
 def _add_routes(parser):
     parser.add_argument("query")
-    parser.add_argument("--host", choices=HOSTS, default="codex")
+    parser.add_argument("--host", choices=HOSTS, default=None)
     parser.add_argument("--secondary", action="store_true", help="Restrict lexical search to Secondary")
     parser.add_argument("--project-scope", help="Filter routing to a registered project scope or CORE/GENERAL")
     parser.add_argument("--include-cold", action="store_true", help="Include COLD_ARCHIVE skills in lexical search")
@@ -162,7 +163,14 @@ def _add_project_commands(commands):
     for field in ("name", "objective", "owner", "integrator"):
         create.add_argument(f"--{field}", required=True)
     create.add_argument("--memory-ref")
-    _require_write_args(create)
+    create.add_argument("--job")
+    create.add_argument("--gate")
+    create.add_argument("--bootstrap", action="store_true",
+                        help="Bootstrap initial project workspace and JOB contract after Gate 1 approval")
+    create.add_argument("--approve-gate1", action="store_true",
+                        help="Explicit Gate 1 confirmation required for --bootstrap")
+    create.add_argument("--bootstrap-job-out",
+                        help="Optional relative path under QA runs dir for the generated initial JOB*.json")
     lifecycle = project.add_parser("set-status")
     lifecycle.add_argument("project_id")
     lifecycle.add_argument("--to", choices=("ACTIVE", "SUSPENDED", "ARCHIVED"), required=True)
@@ -231,7 +239,7 @@ def parser():
         if name == "load":
             sub.add_argument("skill_id")
             sub.add_argument("--ref", action="append", default=[])
-            sub.add_argument("--host", choices=HOSTS, default="codex")
+            sub.add_argument("--host", choices=HOSTS, default=None)
             sub.add_argument("--job", required=True)
         if name == "workflow":
             sub.add_argument("--ref", action="append", default=[], metavar="ID=PATH")
@@ -241,7 +249,7 @@ def parser():
             sub.add_argument("path")
             sub.add_argument("--job")
             sub.add_argument("--gate")
-            sub.add_argument("--host", choices=HOSTS, default="codex")
+            sub.add_argument("--host", choices=HOSTS, default=None)
             sub.add_argument("--skill")
             sub.add_argument("--evidence")
             sub.add_argument("--code", choices=sorted(CODES - {""}))
@@ -252,7 +260,7 @@ def parser():
     commands.add_parser("inventory").add_argument("kind", choices=("plugin","mcp","cli"))
     verify = commands.add_parser("verify")
     verify.add_argument("--job", required=True)
-    verify.add_argument("--host", choices=HOSTS, default="codex")
+    verify.add_argument("--host", choices=HOSTS, default=None)
     _add_evidence(verify)
     commands.add_parser("eval")
     doctor_cmd = commands.add_parser("doctor")
@@ -272,6 +280,8 @@ def parser():
     lint_cmd.add_argument("--allow-locked-job", action="store_true")
     sync_cmd = commands.add_parser("sync-capabilities")
     sync_cmd.add_argument("--dry-run", action="store_true")
+    sync_cmd.add_argument("--include-utilities", action="store_true",
+                          help="Also probe optional Non-AI domain_utility CLIs (e.g., nlm, pandoc, rg)")
     sync_cmd.add_argument("--job")
     sync_cmd.add_argument("--gate")
     skills_sync_cmd = commands.add_parser("skills-sync")
@@ -282,7 +292,7 @@ def parser():
     return cli
 
 def _write_path(contract, path, gate, suffix):
-    rel = _scope(path, QA_RUNS, suffix)
+    rel = _scope(path, detect_layout(ROOT).qa_runs_dir, suffix)
     if not contract.allows(rel, write=True, gate=gate) or not contract.allows(rel):
         raise ValueError("JOB scope or approval gate does not allow evidence writes")
     return rel
@@ -316,6 +326,32 @@ def _event_args(contract, item, host, evidence, evidence_hash):
                 version=item["source_version"] or "unknown", content_hash=item["sha256"], evidence=evidence,
                 evidence_hash=evidence_hash, contract_hash=_contract_hash(contract))
 
+_HOST_FALLBACK_WARNING = {
+    "id": "host",
+    "reason": "HOST_FALLBACK_UNSPECIFIED",
+    "detail": "No --host flag or ADE environment detected; fell back to 'codex'. Pass --host <ade> or set WORKBENCH_HOST explicitly.",
+    "effect": "ADVISORY_ONLY",
+}
+
+
+def _attach_host_metadata(payload, host_source):
+    if not host_source or not isinstance(payload, dict):
+        return payload
+    payload["host_source"] = host_source
+    target = payload.get("routing") if isinstance(payload.get("routing"), dict) else payload
+    if isinstance(payload.get("routing"), dict):
+        payload["routing"]["host_source"] = host_source
+    if host_source == "LEGACY_FALLBACK_UNSPECIFIED":
+        warnings = target.setdefault("warnings", [])
+        if isinstance(warnings, list) and _HOST_FALLBACK_WARNING not in warnings:
+            warnings.append(dict(_HOST_FALLBACK_WARNING))
+        plan = target.get("plan")
+        if isinstance(plan, dict) and isinstance(plan.get("host_warnings"), list):
+            if _HOST_FALLBACK_WARNING not in plan["host_warnings"]:
+                plan["host_warnings"].append(dict(_HOST_FALLBACK_WARNING))
+    return payload
+
+
 def _workflow(args, index, contract):
     receipt, ledger = _evidence_paths(args, contract)
     refs = _mapping(args.ref, many=True)
@@ -325,11 +361,12 @@ def _workflow(args, index, contract):
                      project_scope=args.project_scope, include_cold=args.include_cold, **ctx)
     choices = [decision["primary"], *decision["supporting"]] if decision["status"] == "SELECTED" else []
     if choices:
-        original = None if LAYOUT.mode == "oss" else catalog.sums(ROOT, catalog.SUMS)
+        original = None if detect_layout(ROOT).mode == "oss" else catalog.sums(ROOT, catalog.SUMS)
         for item in choices:
             _bind_selection(item, original)
     result = prepare(ROOT, decision, contract, references=refs, approved_roots=APPROVED_LOAD_ROOTS)
     result["contract_sha256"] = _contract_hash(contract)
+    _attach_host_metadata(result, getattr(args, "_host_source", None))
     if receipt:
         checksum = _save_receipt(receipt, result)
         if ledger and choices:
@@ -357,13 +394,18 @@ def _verify(args):
             ):
                 events[(row["skill_id"], row["content_hash"])] = row
         if not events:
-            raise ValueError("output verification ledger requires read evidence for this exact JOB contract")
+            host_src = getattr(args, "_host_source", "UNKNOWN")
+            raise ValueError(
+                f"output verification ledger requires read evidence for this exact JOB contract "
+                f"(resolved host={args.host!r} via {host_src}; pass --host <ade> if recorded under another host)"
+            )
         for row in events.values():
             if not row["evidence_hash"] or not contract.allows(row["evidence"]):
                 raise ValueError("JOB read evidence lacks a hash or approved scope")
             stable_read(ROOT, row["evidence"], row["evidence_hash"])
     result = verify_outputs(ROOT, contract, gate=args.gate)
     result["contract_sha256"] = contract_hash
+    _attach_host_metadata(result, getattr(args, "_host_source", None))
     ok = result["status"] == "VERIFIED"
     if receipt:
         checksum = _save_receipt(receipt, result)
@@ -378,7 +420,7 @@ def _verify(args):
     return result, 0 if ok else 3
 
 def _ledger(args, index_path):
-    path = _scope(args.path, QA_RUNS, ".jsonl")
+    path = _scope(args.path, detect_layout(ROOT).qa_runs_dir, ".jsonl")
     if args.action == "list":
         if not args.job:
             raise ValueError("ledger list requires --job")
@@ -440,13 +482,55 @@ def _project_dispatch(args):
         return [asdict(project) for project in factory.list()]
 
     if args.command == "project" and args.action == "create":
-        contract = _job(args.job)
-        if contract.project != "PROJECT-WORKBENCH":
-            raise ValueError("project creation requires a parent Project Workbench JOB")
         manifest = ProjectManifest(
             args.project_id, args.project_type, args.name, args.objective, args.owner,
             integrator=args.integrator, memory_ref=args.memory_ref,
         )
+        if args.bootstrap:
+            if args.job or args.gate:
+                raise ValueError("--bootstrap cannot be combined with --job or --gate")
+            if not args.approve_gate1:
+                raise ValueError("bootstrap project creation requires explicit --approve-gate1 confirmation")
+            qa_branch_dir = f"{factory.layout.qa_runs_dir}/{manifest.project_id}"
+            default_job_rel = f"{qa_branch_dir}/JOB_BOOTSTRAP_{manifest.project_id}.json"
+            job_rel = _scope(args.bootstrap_job_out or default_job_rel, qa_branch_dir, ".json")
+            if within(job_rel, [f"{qa_branch_dir}/stage3"]):
+                raise ValueError("bootstrap JOB contract must not be placed inside writable stage3 directory")
+            if not re.fullmatch(r"(?i)job(?:[-_][a-z0-9_.-]+)?\.json", Path(job_rel).name):
+                raise ValueError(f"bootstrap JOB contract must be stored under {qa_branch_dir} with a JOB*.json filename")
+            job_target = confined(ROOT, job_rel)
+            if job_target.exists():
+                raise ValueError(f"bootstrap JOB file already exists: {job_rel}")
+            bootstrap_dict = bootstrap_job_contract(factory.layout, manifest, job_rel)
+            Job.from_dict(bootstrap_dict)
+            existed_dir = job_target.parent.exists()
+            job_target.parent.mkdir(parents=True, exist_ok=True)
+            created_job_file = False
+            try:
+                with confined(ROOT, job_rel).open("xb") as stream:
+                    created_job_file = True
+                    stream.write(json_bytes(bootstrap_dict))
+                created = factory.create(manifest)
+            except Exception:
+                if created_job_file:
+                    job_target.unlink(missing_ok=True)
+                if not existed_dir:
+                    try:
+                        job_target.parent.rmdir()
+                    except OSError:
+                        pass
+                raise
+            return {
+                "manifest": asdict(created),
+                "bootstrap_job": job_rel,
+                "gate1_approved": True,
+                "gate2_status": "PENDING",
+            }
+        if not args.job or not args.gate:
+            raise ValueError("project create requires --job and --gate (or explicit --bootstrap --approve-gate1)")
+        contract = _job(args.job)
+        if contract.project != "PROJECT-WORKBENCH":
+            raise ValueError("project creation requires a parent Project Workbench JOB")
 
         def authorize(path):
             _authorize_write(contract, path, args.gate)
@@ -578,6 +662,12 @@ def _project_dispatch(args):
 
 def dispatch(args):
     command = args.command
+    if hasattr(args, "host"):
+        resolved_host, host_source = resolve_host(args.host)
+        args.host = resolved_host
+        args._host_source = host_source
+    else:
+        host_source = None
     if command in {"project", "task", "checkpoint"}:
         return _project_dispatch(args), 0
     if hasattr(args, "registry"):
@@ -619,7 +709,10 @@ def dispatch(args):
     if command == "inventory":
         return inventory(ROOT)[args.kind], 0
     if command == "ledger":
-        return _ledger(args, index_path)
+        res, code = _ledger(args, index_path)
+        if args.action == "list":
+            return res, code
+        return _attach_host_metadata(res, host_source), code
     if command == "verify":
         return _verify(args)
     if command == "eval":
@@ -665,17 +758,21 @@ def dispatch(args):
                 raise ValueError("capability registry mutation requires a parent Project Workbench JOB")
             _authorize_write(contract, f"{LAYOUT.config_dir}/mcp_registry.local.json", args.gate)
             _authorize_write(contract, f"{LAYOUT.config_dir}/cli_registry.local.json", args.gate)
-        return sync_capabilities(ROOT, dry_run=args.dry_run, target="local"), 0
+        return sync_capabilities(
+            ROOT, dry_run=args.dry_run, target="local", include_utilities=args.include_utilities
+        ), 0
     index = _index(index_path)
     contract = _job(args.job) if args.job else None
     if command == "load":
         item = _selection(index, args.skill_id, args.host)
-        return load(ROOT, item, approved_roots=APPROVED_LOAD_ROOTS, contract=contract, references=args.ref), 0
+        loaded = load(ROOT, item, approved_roots=APPROVED_LOAD_ROOTS, contract=contract, references=args.ref)
+        return _attach_host_metadata(loaded, host_source), 0
     if command == "workflow":
         return _workflow(args, index, contract)
     ctx = _routing_context()
-    return route(index, args.query, host=args.host, secondary=args.secondary, supporting=_mapping(args.support),
-                 contract=contract, project_scope=args.project_scope, include_cold=args.include_cold, **ctx), 0
+    routed = route(index, args.query, host=args.host, secondary=args.secondary, supporting=_mapping(args.support),
+                   contract=contract, project_scope=args.project_scope, include_cold=args.include_cold, **ctx)
+    return _attach_host_metadata(routed, host_source), 0
 
 def main():
     args = parser().parse_args()

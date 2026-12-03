@@ -33,6 +33,7 @@ TEMPLATE_FILES = {"README.md", "AGENTS.md", "harness_surfaces.json", "_project/s
 )}
 IDENTIFIER = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}\Z")
 SLUG = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*\Z")
+_TEMPLATE_TOKEN_RE = re.compile(r"\{\{(?:project_name|project_id|skills_dir|projects_dir)\}\}")
 
 
 def identifier(value):
@@ -330,6 +331,51 @@ class ProjectManifest:
         return cls(**data)
 
 
+def bootstrap_job_contract(layout, manifest: "ProjectManifest", job_rel: str):
+    """Build the initial branch-scoped JOB contract created after Gate 1 approval."""
+    branch_dir = f"{layout.projects_dir}/{manifest.project_id}"
+    qa_branch_dir = f"{layout.qa_runs_dir}/{manifest.project_id}"
+    return {
+        "job_id": f"BOOTSTRAP-{manifest.project_id}",
+        "objective": manifest.objective,
+        "intent": "ONBOARDING_BOOTSTRAP",
+        "project": manifest.project_id,
+        "scope": "ONBOARDING_STAGE_2",
+        "inputs": [],
+        "allowed_reads": [job_rel, layout.branch_registry_path, branch_dir],
+        "allowed_writes": [
+            f"{branch_dir}/_project",
+            f"{branch_dir}/tasks",
+            f"{branch_dir}/state",
+            f"{qa_branch_dir}/stage3",
+        ],
+        "forbidden_side_effects": [
+            "remote_git_push",
+            "plugin_or_mcp_install",
+            "credential_or_auth_change",
+            "production_data_delete_or_merge",
+            "external_data_egress",
+        ],
+        "risk": "low",
+        "constraints": [
+            "Respect 4-Surface boundaries and branch-only scope.",
+            "Stop at Gate 2 for user review before launching product BUILD.",
+        ],
+        "outputs": [],
+        "acceptance_criteria": [
+            "Project manifest and lifecycle chain validate cleanly.",
+            "Generated branch docs and registers resolve without drift.",
+            "Core or starter verify-core gate passes.",
+        ],
+        "required_capabilities": [],
+        "approval_gates": {
+            "gate1_bootstrap": "APPROVED",
+            "gate2_ready": "PENDING",
+        },
+        "integrator": manifest.integrator,
+    }
+
+
 class ProjectFactory:
     """Registry-backed project branches beneath one trusted Workbench root."""
 
@@ -479,8 +525,14 @@ class ProjectFactory:
             try:
                 for name in template["directories"]:
                     confined(self.root, f"{branch}/{name}").mkdir(parents=True)
+                replacements = {
+                    "{{project_name}}": manifest.name,
+                    "{{project_id}}": manifest.project_id,
+                    "{{skills_dir}}": self.layout.skills_dir,
+                    "{{projects_dir}}": self.layout.projects_dir,
+                }
                 for name, text in template["files"].items():
-                    rendered = text.replace("{{project_name}}", manifest.name)
+                    rendered = _TEMPLATE_TOKEN_RE.sub(lambda match: replacements[match.group(0)], text)
                     with confined(self.root, f"{branch}/{name}").open("x", encoding="utf-8") as stream:
                         stream.write(rendered)
                 with confined(self.root, f"{branch}/PROJECT.json").open("xb") as stream:

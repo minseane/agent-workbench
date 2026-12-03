@@ -7,6 +7,7 @@ must not gate Core's ability to select and read a catalogue Skill.
 from dataclasses import dataclass
 
 from datetime import date, datetime
+import os
 from pathlib import Path
 import re
 
@@ -19,6 +20,7 @@ MCP_HANDSHAKES = frozenset({"UNTESTED", "PROTOCOL_OK", "VERIFIED", "FAILED", "DI
 MCP_SOURCES = frozenset({"user_config", "plugin"})
 MCP_TYPES = frozenset({"stdio", "streamable_http", "http", "sse", "plugin_mcp"})
 CLI_VERSION_STATUSES = frozenset({"OBSERVED", "NOT_FOUND_OR_FAILED"})
+CLI_ROLES = frozenset({"agent_runtime", "system_base", "domain_utility"})
 _ISO_DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}(?:T.+)?\Z")
 _SHA256_HEX_RE = re.compile(r"[0-9a-f]{64}\Z")
 COMPLIANCE_LEVELS = frozenset({
@@ -184,6 +186,37 @@ ADAPTERS = {
 }
 
 
+_ENV_HOST_MARKERS = (
+    ("antigravity", ("ANTIGRAVITY_AGENT", "ANTIGRAVITY_SESSION", "AGY_SESSION_ID")),
+    ("claude-code", ("CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT")),
+    ("codex", ("CODEX_CI", "CODEX_THREAD_ID", "CODEX_SANDBOX")),
+    ("opencode", ("OPENCODE", "OPENCODE_SESSION")),
+    ("cursor", ("CURSOR_TRACE_ID", "CURSOR_AGENT")),
+)
+
+
+def resolve_host(explicit_host=None, *, env=None):
+    """Resolve active ADE host transparently without silent unspecified defaults."""
+    if explicit_host is not None:
+        if explicit_host not in ADAPTERS:
+            raise ValueError(f"unsupported host: {explicit_host!r}")
+        return explicit_host, "EXPLICIT_CLI"
+    environ = os.environ if env is None else env
+    raw_env_host = environ.get("WORKBENCH_HOST")
+    if raw_env_host is not None and raw_env_host.strip():
+        normalized = raw_env_host.strip().casefold()
+        if normalized not in ADAPTERS:
+            raise ValueError(f"invalid WORKBENCH_HOST: {raw_env_host!r}")
+        return normalized, "ENV_WORKBENCH_HOST"
+    for host_id, keys in _ENV_HOST_MARKERS:
+        if any(str(environ.get(key, "")).strip() for key in keys):
+            return host_id, "DETECTED_ENV"
+    term_program = str(environ.get("TERM_PROGRAM", "")).strip().casefold()
+    if str(environ.get("VSCODE_PID", "")).strip() or term_program == "vscode":
+        return "vscode", "DETECTED_ENV"
+    return "codex", "LEGACY_FALLBACK_UNSPECIFIED"
+
+
 def adapter(name, root=None):
     profile = ADAPTERS[name]()
     if root is None:
@@ -194,7 +227,10 @@ def adapter(name, root=None):
         return profile
 
     tables = inventory(root_path, include_local=True)
-    cli_rows = [row for row in tables["cli"].get("entries", []) if row.get("host") == name]
+    cli_rows = [
+        row for row in tables["cli"].get("entries", [])
+        if row.get("host") == name and row.get("role", "agent_runtime") == "agent_runtime"
+    ]
     observed_version = None
     for row in cli_rows:
         if row.get("version_status") == "OBSERVED" and row.get("version"):
@@ -372,6 +408,10 @@ def _validate_cli_table(table):
             raise ValueError(f"OBSERVED cli requires non-empty version and evidence: {host}:{executable}")
         if status == "NOT_FOUND_OR_FAILED" and version is not None:
             raise ValueError(f"NOT_FOUND_OR_FAILED cli must have null version: {host}:{executable}")
+        if "role" in entry:
+            role = entry["role"]
+            if not isinstance(role, str) or role not in CLI_ROLES:
+                raise ValueError(f"invalid cli role {role!r}: {host}:{executable}")
         for text in (executable, evidence):
             if isinstance(text, str) and SENSITIVE.search(text):
                 raise ValueError("sensitive token-like text rejected in cli inventory")
@@ -395,7 +435,7 @@ def _load_and_validate_inventory_table(root, kind, rel_path):
                    "declarations_source", "declarations_manifest", "version_scope"},
         "mcp": {"host", "name", "type", "source", "enabled", "auth_kind",
                 "handshake", "verified_at", "evidence", "identity_hash"},
-        "cli": {"host", "executable", "version", "version_status", "evidence"},
+        "cli": {"host", "executable", "version", "version_status", "evidence", "role"},
     }
     if set(table) - {"schema_version", "totals", "inventory_evidence", "entry_coverage", "entries"}:
         raise ValueError(f"unexpected snapshot record type: {kind}")

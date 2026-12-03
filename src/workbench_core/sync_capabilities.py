@@ -23,28 +23,42 @@ _CLAUDE_BOILERPLATE = (
 _CMD_UNSAFE_CHARS = frozenset('&|<>^%!"\r\n\0')
 
 _PROBE_SPECS = (
-    ("antigravity", "agy.exe", "agy", ("--version",)),
-    ("claude-code", "claude.cmd", "claude", ("--version",)),
-    ("codex", "codex.cmd", "codex", ("--version",)),
-    ("opencode", "opencode.cmd", "opencode", ("--version",)),
-    ("vscode", "code.cmd", "code", ("--version",)),
-    ("system", "python", "python3", ("--version",)),
-    ("system", "node.exe", "node", ("--version",)),
-    ("system", "npm.cmd", "npm", ("--version",)),
-    ("system", "git", "git", ("--version",)),
-    ("system", "gh.exe", "gh", ("--version",)),
-    ("system", "openspec.cmd", "openspec", ("--version",)),
-    ("system", "docker", "docker", ("--version",)),
-    ("system", "pytest", "pytest", ("--version",)),
-    ("system", "cli-anything", "cli-anything", ("--version",)),
+    ("antigravity", "agy.exe", "agy", ("--version",), "agent_runtime"),
+    ("claude-code", "claude.cmd", "claude", ("--version",), "agent_runtime"),
+    ("codex", "codex.cmd", "codex", ("--version",), "agent_runtime"),
+    ("opencode", "opencode.cmd", "opencode", ("--version",), "agent_runtime"),
+    ("vscode", "code.cmd", "code", ("--version",), "agent_runtime"),
+    ("system", "python", "python3", ("--version",), "system_base"),
+    ("system", "node.exe", "node", ("--version",), "system_base"),
+    ("system", "npm.cmd", "npm", ("--version",), "system_base"),
+    ("system", "git", "git", ("--version",), "system_base"),
+    ("system", "gh.exe", "gh", ("--version",), "system_base"),
+    ("system", "openspec.cmd", "openspec", ("--version",), "system_base"),
+    ("system", "docker", "docker", ("--version",), "system_base"),
+    ("system", "pytest", "pytest", ("--version",), "system_base"),
+    ("system", "cli-anything", "cli-anything", ("--version",), "system_base"),
+)
+
+_UTILITY_PROBE_SPECS = (
+    ("utility", "nlm.exe", "nlm", ("--version",), "domain_utility"),
+    ("utility", "pandoc.exe", "pandoc", ("--version",), "domain_utility"),
+    ("utility", "rg.exe", "rg", ("--version",), "domain_utility"),
 )
 
 
-def cli_probes(os_name=None):
+def cli_probe_specs(os_name=None, *, include_utilities=False):
     target_os = os_name or os.name
+    specs = _PROBE_SPECS + (_UTILITY_PROBE_SPECS if include_utilities else ())
     return tuple(
-        (host, exe_nt if target_os == "nt" else exe_posix, args)
-        for host, exe_nt, exe_posix, args in _PROBE_SPECS
+        (host, exe_nt if target_os == "nt" else exe_posix, args, role)
+        for host, exe_nt, exe_posix, args, role in specs
+    )
+
+
+def cli_probes(os_name=None):
+    return tuple(
+        (host, exe, args)
+        for host, exe, args, _role in cli_probe_specs(os_name=os_name)
     )
 
 
@@ -314,10 +328,10 @@ def _mcp_diff(old_entries, new_entries):
     return {"added": added, "removed": removed, "updated": updated}
 
 
-def _probe_clis(observed_date, *, runner=None, os_name=None, workspace=None):
+def _probe_clis(observed_date, *, runner=None, os_name=None, workspace=None, include_utilities=False):
     run = runner or (lambda exe, args, timeout=10: _run_probe(exe, args, timeout=timeout, workspace=workspace))
     entries = []
-    for host, executable, args in cli_probes(os_name=os_name):
+    for host, executable, args, role in cli_probe_specs(os_name=os_name, include_utilities=include_utilities):
         rc, stdout, _ = run(executable, args, timeout=10)
         if rc == 0 and stdout.strip():
             version = stdout.strip().splitlines()[0].strip()
@@ -329,6 +343,7 @@ def _probe_clis(observed_date, *, runner=None, os_name=None, workspace=None):
             "evidence": f"Fresh local version probe via sync-capabilities on {observed_date}",
             "executable": executable,
             "host": host,
+            "role": role,
             "version": version,
             "version_status": status,
         })
@@ -360,7 +375,7 @@ def _atomic_write_bytes(target_path, payload):
         raise
 
 
-def sync_capabilities(root, *, dry_run=True, today=None, runner=None, target="local", os_name=None):
+def sync_capabilities(root, *, dry_run=True, today=None, runner=None, target="local", os_name=None, include_utilities=False):
     if target not in {"local", "tracked"}:
         raise ValueError(f"unsupported sync target: {target!r}")
     observed_date = today or date.today().isoformat()
@@ -402,9 +417,13 @@ def sync_capabilities(root, *, dry_run=True, today=None, runner=None, target="lo
     _validate_mcp_table(new_mcp)
 
     if runner is None:
-        cli_entries = _probe_clis(observed_date, runner=None, os_name=os_name, workspace=root)
-    elif os_name is not None:
-        cli_entries = _probe_clis(observed_date, runner=run, os_name=os_name, workspace=root)
+        cli_entries = _probe_clis(
+            observed_date, runner=None, os_name=os_name, workspace=root, include_utilities=include_utilities
+        )
+    elif os_name is not None or include_utilities:
+        cli_entries = _probe_clis(
+            observed_date, runner=run, os_name=os_name, workspace=root, include_utilities=include_utilities
+        )
     else:
         cli_entries = list(old_cli["entries"])
     new_cli = {
