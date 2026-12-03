@@ -6,6 +6,42 @@
       "compatibility": null,
       "demotion_reason": null,
       "dependencies": [],
+      "description": "Catch an architectural or technical decision as it is being made and draft an Architecture Decision Record (ADR) in the team's format, leaving explicit TODOs for fields the conversation did not cover. Never writes or commits without explicit confirmation. Use this when the user asks to \"draft an ADR\", \"record this decision\", \"capture this as an ADR\", AND proactively offer it when the conversation shows a commitment pattern — \"we'll go with X over Y because Z\", \"let's standardize on...\", \"decided to...\", \"we're choosing...\" — paired with a rationale. Do NOT use for: exploratory discussion with no commitment (\"we might try\", \"could consider\", \"what if we\"), non-architectural decisions (scheduling, naming, trivial style), or generating product/requirements specs. When unsure whether a real decision was actually made, ask one question rather than draft.",
+      "id": "adr-capture",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools",
+        "missing:metadata"
+      ],
+      "key": "adr-capture",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": null,
+      "name": "adr-capture",
+      "partition": "third-party",
+      "path": "skills/third-party/osipchuk-agent-skills/adr-capture/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "01c15ed303fddebdd8fafd87c0fa4f42221e93cbfc5d381afdff29c1e7769bf6",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "osipchuk-agent-skills"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
       "description": "Full-stack diagnostic for agent and LLM applications. Audits the 12-layer agent stack for wrapper regression, memory pollution, tool discipline failures, hidden repair loops, and rendering corruption. Produces severity-ranked findings with code-first fixes. Essential for developers building agent applications, autonomous loops, or any LLM-powered feature. Use when an agent or LLM feature misbehaves and the failing layer is unknown, or before shipping an agent stack.",
       "id": "agent-architecture-audit",
       "issues": [
@@ -185,6 +221,303 @@
       "variants": []
     },
     {
+      "allowed-tools": [
+        "Bash",
+        "Read",
+        "Write",
+        "Edit",
+        "Glob",
+        "Grep",
+        "WebSearch",
+        "AskUserQuestion",
+        "Bash(~/.claude/skills/gstack/bin/gstack-skill-load:*)"
+      ],
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "Auto-review pipeline — runs the CEO, design, eng and DX reviews in order (lean run: one reviewer), auto-deciding. Use for: run all reviews, automatic review pipeline. (gstack)",
+      "id": "autoplan",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:metadata"
+      ],
+      "key": "autoplan",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": null,
+      "name": "autoplan",
+      "partition": "third-party",
+      "path": "skills/third-party/gstack/autoplan/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "8ddac3034a8eac6c37cd7223b538f9f5441e95079d778c7c8d6c89d6f7f33df9",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "gstack"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "Create an immutable Codex handoff in Basic Memory and return an exact bm-orient resume command.",
+      "id": "bm-checkpoint",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools",
+        "missing:metadata"
+      ],
+      "key": "bm-checkpoint",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": null,
+      "name": "bm-checkpoint",
+      "partition": "third-party",
+      "path": "skills/third-party/basic-memory/bm-checkpoint/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "24184740a226040e3287be789bd252ef84deaa1fd0cb787dca750e32fc506353",
+      "source": {
+        "license": "AGPL-3.0",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "basic-memory"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "Capture a durable engineering decision in Basic Memory with rationale, alternatives, consequences, and affected work.",
+      "id": "bm-decide",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools",
+        "missing:metadata"
+      ],
+      "key": "bm-decide",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": null,
+      "name": "bm-decide",
+      "partition": "third-party",
+      "path": "skills/third-party/basic-memory/bm-decide/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "e61250fb1369d4300d5eb94ce3958ca1e2379d7111a98373f397f28174adabef",
+      "source": {
+        "license": "AGPL-3.0",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "basic-memory"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "Resume from an exact Basic Memory checkpoint or orient Codex from current graph and repository evidence.",
+      "id": "bm-orient",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools",
+        "missing:metadata"
+      ],
+      "key": "bm-orient",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": null,
+      "name": "bm-orient",
+      "partition": "third-party",
+      "path": "skills/third-party/basic-memory/bm-orient/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "2200d6b883824ee22ccd5057e7dd8ec57c6088b2079ca7a0cf05c1a09da55610",
+      "source": {
+        "license": "AGPL-3.0",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "basic-memory"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "Quickly save a small fact, reminder, or user preference into Basic Memory from Codex without turning it into a full decision or checkpoint.",
+      "id": "bm-remember",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools",
+        "missing:metadata"
+      ],
+      "key": "bm-remember",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": null,
+      "name": "bm-remember",
+      "partition": "third-party",
+      "path": "skills/third-party/basic-memory/bm-remember/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "c2fd6d375ab8a591af4b8704ded053f2e5672fde82af220022e7ffa135be2ed1",
+      "source": {
+        "license": "AGPL-3.0",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "basic-memory"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "Set up Basic Memory for Codex at user or project level by mapping a Basic Memory project and seeding schemas.",
+      "id": "bm-setup",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools",
+        "missing:metadata"
+      ],
+      "key": "bm-setup",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": null,
+      "name": "bm-setup",
+      "partition": "third-party",
+      "path": "skills/third-party/basic-memory/bm-setup/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "0ea2c5fa39eaeaa29bd56f4d20026f98bdecd306730673e4804507e7d1b71ac6",
+      "source": {
+        "license": "AGPL-3.0",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "basic-memory"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "Report the Basic Memory for Codex configuration, reachability, hook expectations, recent Codex checkpoints, and active tasks.",
+      "id": "bm-status",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools",
+        "missing:metadata"
+      ],
+      "key": "bm-status",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": null,
+      "name": "bm-status",
+      "partition": "third-party",
+      "path": "skills/third-party/basic-memory/bm-status/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "48713146f00e678005e2ecc5ff1bb1f83da4f36ef722f2e36c96ccb7f2a13de0",
+      "source": {
+        "license": "AGPL-3.0",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "basic-memory"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "Apply the user-customizable writing standard for Basic Memory notes created or substantially revised by Codex. Use with bm-checkpoint, bm-decide, bm-remember, and other Basic Memory note-writing workflows.",
+      "id": "bm-writing",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools",
+        "missing:metadata"
+      ],
+      "key": "bm-writing",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": null,
+      "name": "bm-writing",
+      "partition": "third-party",
+      "path": "skills/third-party/basic-memory/bm-writing/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "9a79e5501dba00d76026f91a15449d0172874d572c700ba9dfb6e9584b3b8aa2",
+      "source": {
+        "license": "AGPL-3.0",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "basic-memory"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
       "allowed-tools": null,
       "compatibility": null,
       "demotion_reason": null,
@@ -251,6 +584,42 @@
         "license_file": "LICENSE",
         "type": "third-party",
         "upstream": "everything-claude-code"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "Build a composable CLI for Codex from API docs, an OpenAPI spec, existing curl examples, an SDK, a web app, an admin tool, or a local script. Use when the user wants Codex to create a command-line tool that can run from any repo, expose composable read/write commands, return stable JSON, manage auth, and pair with a companion skill.",
+      "id": "cli-creator",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools",
+        "missing:metadata"
+      ],
+      "key": "cli-creator",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": null,
+      "name": "cli-creator",
+      "partition": "third-party",
+      "path": "skills/third-party/openai-skills/cli-creator/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "c0ddab41a4183e2e8c1ede8c063c139d5326430950acc6c110fb65d93903d771",
+      "source": {
+        "license": "Apache-2.0",
+        "license_file": "LICENSE.txt",
+        "type": "third-party",
+        "upstream": "openai-skills"
       },
       "source_version": "1.0.0",
       "status": "canonical",
@@ -661,6 +1030,95 @@
       "variants": []
     },
     {
+      "allowed-tools": [
+        "Bash",
+        "Read",
+        "Write",
+        "Edit",
+        "Glob",
+        "Grep",
+        "AskUserQuestion",
+        "WebSearch",
+        "Bash(~/.claude/skills/gstack/bin/gstack-skill-load:*)"
+      ],
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "Designer's eye QA: finds visual inconsistency, spacing issues, hierarchy problems, AI slop patterns, and slow interactions — then fixes them; --build checks UI while you build it. Use for: visual design audit, design qa. (gstack)",
+      "id": "design-review",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:metadata"
+      ],
+      "key": "design-review",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": null,
+      "name": "design-review",
+      "partition": "third-party",
+      "path": "skills/third-party/gstack/design-review/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "779210456d120aaf34598b141429b378229b0c701d01ec30821f4b7b0a02f6a5",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "gstack"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": [
+        "Read",
+        "Edit",
+        "Grep",
+        "Glob",
+        "Bash",
+        "AskUserQuestion",
+        "WebSearch",
+        "Bash(~/.claude/skills/gstack/bin/gstack-skill-load:*)"
+      ],
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "Live developer experience audit. Use for: live dx audit, test developer experience. (gstack)",
+      "id": "devex-review",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:metadata"
+      ],
+      "key": "devex-review",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": null,
+      "name": "devex-review",
+      "partition": "third-party",
+      "path": "skills/third-party/gstack/devex-review/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "27d12565c7784ed299a926312a4a94c18ef16d8925f57d4f709025e13534b47a",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "gstack"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
       "allowed-tools": null,
       "compatibility": null,
       "demotion_reason": null,
@@ -881,6 +1339,42 @@
       "compatibility": null,
       "demotion_reason": null,
       "dependencies": [],
+      "description": "Records decisions and documentation, and detects when documentation has drifted from the code it describes. Use when you need to document an architecture decision (ADR) or the reasoning behind a design choice, when changing public APIs, shipping features, when docs may be stale or out of sync with the code they describe, when working out which module docs are still accurate, or when setting up a check so docs cannot silently go out of date again.",
+      "id": "documentation-and-adrs",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools",
+        "missing:metadata"
+      ],
+      "key": "documentation-and-adrs",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": null,
+      "name": "documentation-and-adrs",
+      "partition": "third-party",
+      "path": "skills/third-party/addyosmani-agent-skills/documentation-and-adrs/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "a55e540b4544237c2d76873965869e2e6add1e7eee935324f194411eee11e096",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "addyosmani-agent-skills"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
       "description": "Diátaxis Documentation Expert. An expert technical writer specializing in creating high-quality software documentation, guided by the principles and structure of the Diátaxis technical documentation authoring framework.",
       "id": "documentation-writer",
       "issues": [
@@ -943,6 +1437,42 @@
         "license_file": "LICENSE",
         "type": "third-party",
         "upstream": "mattpocock-skills"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "Subjects every non-trivial decision to a fresh-context adversarial review before it stands. Use when you want every assumption cross-examined before proceeding, when stress-testing a plan for hidden failure modes, when correctness matters more than speed, when working in unfamiliar code, when stakes are high (production auth, security-sensitive logic, a high-stakes migration, irreversible operations), or any time a confident output would be cheaper to verify now than to debug later.",
+      "id": "doubt-driven-development",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools",
+        "missing:metadata"
+      ],
+      "key": "doubt-driven-development",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": null,
+      "name": "doubt-driven-development",
+      "partition": "third-party",
+      "path": "skills/third-party/addyosmani-agent-skills/doubt-driven-development/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "f2f381941259630dde8163c7a1640b04b8a4675f0b25d3db3cf7e73abc4c64f8",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "addyosmani-agent-skills"
       },
       "source_version": "1.0.0",
       "status": "canonical",
@@ -1580,6 +2110,93 @@
       "variants": []
     },
     {
+      "allowed-tools": [
+        "Read",
+        "Grep",
+        "Glob",
+        "Bash",
+        "AskUserQuestion",
+        "WebSearch",
+        "Bash(~/.claude/skills/gstack/bin/gstack-skill-load:*)"
+      ],
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "CEO/founder-mode plan review. Use for: think bigger, expand scope, strategy review. (gstack)",
+      "id": "plan-ceo-review",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:metadata"
+      ],
+      "key": "plan-ceo-review",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": null,
+      "name": "plan-ceo-review",
+      "partition": "third-party",
+      "path": "skills/third-party/gstack/plan-ceo-review/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "d9c78d4028d73b97f6f91b452684b261ce85060ab921d51cfb3b7b899b0f56af",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "gstack"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": [
+        "Read",
+        "Write",
+        "Grep",
+        "Glob",
+        "AskUserQuestion",
+        "Bash",
+        "WebSearch",
+        "Bash(~/.claude/skills/gstack/bin/gstack-skill-load:*)"
+      ],
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "Use when you plan a feature before building it, or review a plan: locks in architecture, data flow, diagrams, edge cases, test coverage and performance. Use for: plan a feature, review architecture, eng plan review. (gstack)",
+      "id": "plan-eng-review",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:metadata"
+      ],
+      "key": "plan-eng-review",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": null,
+      "name": "plan-eng-review",
+      "partition": "third-party",
+      "path": "skills/third-party/gstack/plan-eng-review/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "e9d183916e4673732b19f649f6ba23a0c6e29356cf16b814cf141a57c2aaf290",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "gstack"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
       "allowed-tools": null,
       "compatibility": null,
       "conflicts_with": [
@@ -1851,7 +2468,7 @@
         "missing:metadata"
       ],
       "key": "qa-funnel",
-      "license": "MIT",
+      "license": "AGPL-3.0",
       "lifecycle_tier": "ACTIVE",
       "metadata": null,
       "name": "qa-funnel",
@@ -1863,9 +2480,9 @@
       ],
       "route_enabled": true,
       "routing_evidence": null,
-      "sha256": "259f5d9b3d40b66c3ee4005a0b9d63b72e25a7a3b32438a4472a7e5ba56cc5fd",
+      "sha256": "5a4a220c7a3e97d8cfc8d5cbbc3ce9ee3133eb2ef62b4090254a032c04f83f38",
       "source": {
-        "license": "MIT",
+        "license": "AGPL-3.0",
         "type": "core",
         "upstream": "starter-core"
       },
@@ -1914,7 +2531,7 @@
       "compatibility": null,
       "demotion_reason": null,
       "dependencies": [],
-      "description": "Prepare clean public releases using the 3-tier release cadence, leak guards, permissive license checks, and batched SemVer changelogs. Use before tagging a GitHub Release or syncing upstream starter changes.",
+      "description": "Prepare clean public releases using the 3-tier release cadence, leak guards, OSS license checks, and batched SemVer changelogs. Use before tagging a GitHub Release or syncing upstream starter changes.",
       "id": "release-hygiene",
       "issues": [
         "missing:compatibility",
@@ -1922,7 +2539,7 @@
         "missing:metadata"
       ],
       "key": "release-hygiene",
-      "license": "MIT",
+      "license": "AGPL-3.0",
       "lifecycle_tier": "ACTIVE",
       "metadata": null,
       "name": "release-hygiene",
@@ -1934,9 +2551,9 @@
       ],
       "route_enabled": true,
       "routing_evidence": null,
-      "sha256": "1aeecf5881c566669251a637da8f15facfe4a4a68ba966be919f9aa25569f9de",
+      "sha256": "9d38deef45f335361f51a6ff5c8c5affc5aa0f1903396f7f36c68e9861c9c0d9",
       "source": {
-        "license": "MIT",
+        "license": "AGPL-3.0",
         "type": "core",
         "upstream": "starter-core"
       },
@@ -2135,6 +2752,48 @@
     {
       "allowed-tools": null,
       "compatibility": null,
+      "conflicts_with": [
+        "security-review"
+      ],
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "Security guidance and vulnerability review for codebases, APIs, services, CLI tools, libraries, and daemons. Use for security questions, focused reviews, vulnerability research, security audits, or pen tests. Run the complete workflow only for explicit codebase audit or pen-test requests, full/comprehensive/end-to-end reviews, or requested report artifacts.",
+      "id": "security-audit",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools",
+        "missing:metadata"
+      ],
+      "key": "security-audit",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": null,
+      "name": "security-audit",
+      "partition": "third-party",
+      "path": "skills/third-party/tracecat-skills/security-audit/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": "config/routing_rules.json",
+      "sha256": "5e3e96a1e438d8f35fef0a1e38f02d4f00e2bdf910401b7dfe00e6779c6dac85",
+      "source": {
+        "license": "AGPL-3.0",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "tracecat-skills"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "conflicts_with": [
+        "security-audit"
+      ],
       "demotion_reason": null,
       "dependencies": [],
       "description": "Security review checklist and patterns for adding authentication, handling user input, managing secrets, creating API endpoints, or implementing payment and sensitive features.",
@@ -2157,7 +2816,7 @@
         "GENERAL"
       ],
       "route_enabled": true,
-      "routing_evidence": null,
+      "routing_evidence": "config/routing_rules.json",
       "sha256": "58fe0f172e73c3f870cb2e65b9dc171316643808e95e8c1a2b6ea59fc3291760",
       "source": {
         "license": "MIT",
@@ -2273,6 +2932,42 @@
         "license_file": "LICENSE.txt",
         "type": "third-party",
         "upstream": "anthropic-skills"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "Pressure-test a design proposal or technology choice in two separated passes: first the strongest possible case FOR it (steelman — argue the best version, even stronger than the author put it), then a rigorous case AGAINST it (red-team — name the anti-pattern, lead with what breaks first, cite the team's prior scars), then finish with a calibrated verdict. Use this when the user asks to \"review this proposal\", \"should we go with X\", \"steelman X\", \"challenge/red-team this design\", or is choosing between an architecture, library, or framework. The value is the forced second pass that design discussions skip because nobody volunteers to be the contrarian. Do NOT use for: factual lookups, code review of existing code, requests for a single recommendation with no analysis wanted, or emotional venting. Critical calibration: if there is no substantive case against, say so plainly — manufactured objections destroy the skill's signal.",
+      "id": "steelman-then-break",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools",
+        "missing:metadata"
+      ],
+      "key": "steelman-then-break",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": null,
+      "name": "steelman-then-break",
+      "partition": "third-party",
+      "path": "skills/third-party/osipchuk-agent-skills/steelman-then-break/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "d85b2b0c472748efa2fe8f99b80f9f53f4e477e6776ce5f6ac00ecd55c03ae69",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "osipchuk-agent-skills"
       },
       "source_version": "1.0.0",
       "status": "canonical",
@@ -2654,6 +3349,42 @@
       "compatibility": null,
       "demotion_reason": null,
       "dependencies": [],
+      "description": "Plan a huge chunk of work (more than one agent session can hold) as a shared map of decision tickets on your issue tracker, and resolve them one at a time until the way to the destination is clear.",
+      "id": "wayfinder",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools",
+        "missing:metadata"
+      ],
+      "key": "wayfinder",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": null,
+      "name": "wayfinder",
+      "partition": "third-party",
+      "path": "skills/third-party/mattpocock-skills/wayfinder/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "0c9fa96791aebf3b7d654cf35c6aadde97d81f57c17b07d13b27c14d9c46561f",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "mattpocock-skills"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
       "description": "Route a task to minimal verified Workbench skills and verify SHA-256 readback before execution. Use when starting structured engineering work, selecting minimal skills under a JOB contract, or verifying loaded skill integrity.",
       "id": "workbench-router",
       "issues": [
@@ -2662,7 +3393,7 @@
         "missing:metadata"
       ],
       "key": "workbench-router",
-      "license": "MIT",
+      "license": "AGPL-3.0",
       "lifecycle_tier": "ACTIVE",
       "metadata": null,
       "name": "workbench-router",
@@ -2674,9 +3405,9 @@
       ],
       "route_enabled": true,
       "routing_evidence": null,
-      "sha256": "6f2bfaa915bbfa11ca5a94e09a5ce51887e39265f7404525d6dbc7c519ce3c40",
+      "sha256": "22966d4bb5eeaca4875e8e8e208bf47838c170609f49be037f2b00ca3ebdab02",
       "source": {
-        "license": "MIT",
+        "license": "AGPL-3.0",
         "type": "core",
         "upstream": "starter-core"
       },
@@ -2798,13 +3529,13 @@
     }
   ],
   "counts": {
-    "active": 76,
+    "active": 95,
     "candidate": 0,
-    "canonical": 76,
+    "canonical": 95,
     "cold_archive": 0,
     "core": 3,
     "no_route": 0,
-    "third_party": 73
+    "third_party": 92
   },
   "exclusions": [],
   "layout": "oss",

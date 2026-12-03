@@ -1,16 +1,24 @@
 {
   "counts": {
-    "active": 76,
+    "active": 95,
     "candidate": 0,
-    "canonical": 76,
+    "canonical": 95,
     "cold_archive": 0,
     "core": 3,
     "no_route": 0,
-    "third_party": 73
+    "third_party": 92
   },
   "full_index_path": "skills/registry/skills_index.json",
   "schema_version": 1,
   "skills": [
+    {
+      "id": "adr-capture",
+      "license": "MIT",
+      "partition": "third-party",
+      "path": "skills/third-party/osipchuk-agent-skills/adr-capture/SKILL.md",
+      "summary": "Catch an architectural or technical decision as it is being made and draft an Architecture Decision Record (ADR) in the team's format, le...",
+      "upstream": "osipchuk-agent-skills"
+    },
     {
       "id": "agent-architecture-audit",
       "license": "MIT",
@@ -52,6 +60,70 @@
       "upstream": "everything-claude-code"
     },
     {
+      "id": "autoplan",
+      "license": "MIT",
+      "partition": "third-party",
+      "path": "skills/third-party/gstack/autoplan/SKILL.md",
+      "summary": "Auto-review pipeline — runs the CEO, design, eng and DX reviews in order (lean run: one reviewer), auto-deciding",
+      "upstream": "gstack"
+    },
+    {
+      "id": "bm-checkpoint",
+      "license": "AGPL-3.0",
+      "partition": "third-party",
+      "path": "skills/third-party/basic-memory/bm-checkpoint/SKILL.md",
+      "summary": "Create an immutable Codex handoff in Basic Memory and return an exact bm-orient resume command.",
+      "upstream": "basic-memory"
+    },
+    {
+      "id": "bm-decide",
+      "license": "AGPL-3.0",
+      "partition": "third-party",
+      "path": "skills/third-party/basic-memory/bm-decide/SKILL.md",
+      "summary": "Capture a durable engineering decision in Basic Memory with rationale, alternatives, consequences, and affected work.",
+      "upstream": "basic-memory"
+    },
+    {
+      "id": "bm-orient",
+      "license": "AGPL-3.0",
+      "partition": "third-party",
+      "path": "skills/third-party/basic-memory/bm-orient/SKILL.md",
+      "summary": "Resume from an exact Basic Memory checkpoint or orient Codex from current graph and repository evidence.",
+      "upstream": "basic-memory"
+    },
+    {
+      "id": "bm-remember",
+      "license": "AGPL-3.0",
+      "partition": "third-party",
+      "path": "skills/third-party/basic-memory/bm-remember/SKILL.md",
+      "summary": "Quickly save a small fact, reminder, or user preference into Basic Memory from Codex without turning it into a full decision or checkpoint.",
+      "upstream": "basic-memory"
+    },
+    {
+      "id": "bm-setup",
+      "license": "AGPL-3.0",
+      "partition": "third-party",
+      "path": "skills/third-party/basic-memory/bm-setup/SKILL.md",
+      "summary": "Set up Basic Memory for Codex at user or project level by mapping a Basic Memory project and seeding schemas.",
+      "upstream": "basic-memory"
+    },
+    {
+      "id": "bm-status",
+      "license": "AGPL-3.0",
+      "partition": "third-party",
+      "path": "skills/third-party/basic-memory/bm-status/SKILL.md",
+      "summary": "Report the Basic Memory for Codex configuration, reachability, hook expectations, recent Codex checkpoints, and active tasks.",
+      "upstream": "basic-memory"
+    },
+    {
+      "id": "bm-writing",
+      "license": "AGPL-3.0",
+      "partition": "third-party",
+      "path": "skills/third-party/basic-memory/bm-writing/SKILL.md",
+      "summary": "Apply the user-customizable writing standard for Basic Memory notes created or substantially revised by Codex",
+      "upstream": "basic-memory"
+    },
+    {
       "id": "brainstorming",
       "license": "MIT",
       "partition": "third-party",
@@ -66,6 +138,14 @@
       "path": "skills/third-party/everything-claude-code/change-impact/SKILL.md",
       "summary": "Perform evidence-backed impact analysis before changing code, data, interfaces, or governance documents, then compare the planned impact...",
       "upstream": "everything-claude-code"
+    },
+    {
+      "id": "cli-creator",
+      "license": "Apache-2.0",
+      "partition": "third-party",
+      "path": "skills/third-party/openai-skills/cli-creator/SKILL.md",
+      "summary": "Build a composable CLI for Codex from API docs, an OpenAPI spec, existing curl examples, an SDK, a web app, an admin tool, or a local script",
+      "upstream": "openai-skills"
     },
     {
       "id": "code-review",
@@ -156,6 +236,22 @@
       "upstream": "everything-claude-code"
     },
     {
+      "id": "design-review",
+      "license": "MIT",
+      "partition": "third-party",
+      "path": "skills/third-party/gstack/design-review/SKILL.md",
+      "summary": "Designer's eye QA: finds visual inconsistency, spacing issues, hierarchy problems, AI slop patterns, and slow interactions — then fixes t...",
+      "upstream": "gstack"
+    },
+    {
+      "id": "devex-review",
+      "license": "MIT",
+      "partition": "third-party",
+      "path": "skills/third-party/gstack/devex-review/SKILL.md",
+      "summary": "Live developer experience audit",
+      "upstream": "gstack"
+    },
+    {
       "id": "diagnosing-bugs",
       "license": "MIT",
       "partition": "third-party",
@@ -204,6 +300,14 @@
       "upstream": "awesome-copilot"
     },
     {
+      "id": "documentation-and-adrs",
+      "license": "MIT",
+      "partition": "third-party",
+      "path": "skills/third-party/addyosmani-agent-skills/documentation-and-adrs/SKILL.md",
+      "summary": "Records decisions and documentation, and detects when documentation has drifted from the code it describes",
+      "upstream": "addyosmani-agent-skills"
+    },
+    {
       "id": "documentation-writer",
       "license": "MIT",
       "partition": "third-party",
@@ -218,6 +322,14 @@
       "path": "skills/third-party/mattpocock-skills/domain-modeling/SKILL.md",
       "summary": "Build and sharpen a project's domain model",
       "upstream": "mattpocock-skills"
+    },
+    {
+      "id": "doubt-driven-development",
+      "license": "MIT",
+      "partition": "third-party",
+      "path": "skills/third-party/addyosmani-agent-skills/doubt-driven-development/SKILL.md",
+      "summary": "Subjects every non-trivial decision to a fresh-context adversarial review before it stands",
+      "upstream": "addyosmani-agent-skills"
     },
     {
       "id": "eval-harness",
@@ -356,6 +468,22 @@
       "upstream": "everything-claude-code"
     },
     {
+      "id": "plan-ceo-review",
+      "license": "MIT",
+      "partition": "third-party",
+      "path": "skills/third-party/gstack/plan-ceo-review/SKILL.md",
+      "summary": "CEO/founder-mode plan review",
+      "upstream": "gstack"
+    },
+    {
+      "id": "plan-eng-review",
+      "license": "MIT",
+      "partition": "third-party",
+      "path": "skills/third-party/gstack/plan-eng-review/SKILL.md",
+      "summary": "Use when you plan a feature before building it, or review a plan: locks in architecture, data flow, diagrams, edge cases, test coverage a...",
+      "upstream": "gstack"
+    },
+    {
       "id": "plan-orchestrate",
       "license": "MIT",
       "partition": "third-party",
@@ -413,7 +541,7 @@
     },
     {
       "id": "qa-funnel",
-      "license": "MIT",
+      "license": "AGPL-3.0",
       "partition": "core",
       "path": "skills/core/qa-funnel/SKILL.md",
       "summary": "Execute the 3-tier verification and cross-model QA funnel (deterministic Tier 0 -> surface sweep Tier 1 -> blind deep review Tier 2) with...",
@@ -429,10 +557,10 @@
     },
     {
       "id": "release-hygiene",
-      "license": "MIT",
+      "license": "AGPL-3.0",
       "partition": "core",
       "path": "skills/core/release-hygiene/SKILL.md",
-      "summary": "Prepare clean public releases using the 3-tier release cadence, leak guards, permissive license checks, and batched SemVer changelogs",
+      "summary": "Prepare clean public releases using the 3-tier release cadence, leak guards, OSS license checks, and batched SemVer changelogs",
       "upstream": "starter-core"
     },
     {
@@ -476,6 +604,14 @@
       "upstream": "addyosmani-agent-skills"
     },
     {
+      "id": "security-audit",
+      "license": "AGPL-3.0",
+      "partition": "third-party",
+      "path": "skills/third-party/tracecat-skills/security-audit/SKILL.md",
+      "summary": "Security guidance and vulnerability review for codebases, APIs, services, CLI tools, libraries, and daemons",
+      "upstream": "tracecat-skills"
+    },
+    {
       "id": "security-review",
       "license": "MIT",
       "partition": "third-party",
@@ -506,6 +642,14 @@
       "path": "skills/third-party/anthropic-skills/skill-creator/SKILL.md",
       "summary": "Guide for creating effective skills",
       "upstream": "anthropic-skills"
+    },
+    {
+      "id": "steelman-then-break",
+      "license": "MIT",
+      "partition": "third-party",
+      "path": "skills/third-party/osipchuk-agent-skills/steelman-then-break/SKILL.md",
+      "summary": "Pressure-test a design proposal or technology choice in two separated passes: first the strongest possible case FOR it (steelman — argue...",
+      "upstream": "osipchuk-agent-skills"
     },
     {
       "id": "subagent-driven-development",
@@ -588,8 +732,16 @@
       "upstream": "obra-superpowers"
     },
     {
-      "id": "workbench-router",
+      "id": "wayfinder",
       "license": "MIT",
+      "partition": "third-party",
+      "path": "skills/third-party/mattpocock-skills/wayfinder/SKILL.md",
+      "summary": "Plan a huge chunk of work (more than one agent session can hold) as a shared map of decision tickets on your issue tracker, and resolve t...",
+      "upstream": "mattpocock-skills"
+    },
+    {
+      "id": "workbench-router",
+      "license": "AGPL-3.0",
       "partition": "core",
       "path": "skills/core/workbench-router/SKILL.md",
       "summary": "Route a task to minimal verified Workbench skills and verify SHA-256 readback before execution",

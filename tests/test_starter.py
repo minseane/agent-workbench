@@ -41,24 +41,103 @@ class AgentWorkbenchStarterTests(unittest.TestCase):
 
     def test_oss_skill_catalog_counts_and_permissive_licenses(self):
         counts = catalog.validate_oss(ROOT)
-        self.assertGreaterEqual(counts["core"], 3)
-        self.assertGreaterEqual(counts["third_party"], 70)
-        self.assertEqual(counts["canonical"], counts["core"] + counts["third_party"])
+        self.assertEqual(counts["core"], 3)
+        self.assertEqual(counts["third_party"], 92)
+        self.assertEqual(counts["canonical"], 95)
         self.assertEqual(counts["active"], counts["canonical"])
+
+        root_lic = (ROOT / "LICENSE").read_text(encoding="utf-8-sig")
+        self.assertIn("GNU AFFERO GENERAL PUBLIC LICENSE", root_lic)
 
         compact = ROOT / catalog.OSS_COMPACT_REGISTRY
         self.assertTrue(compact.is_file())
-        self.assertLess(compact.stat().st_size, 32 * 1024)
+        self.assertLess(compact.stat().st_size, 48 * 1024)
 
+        expected_packs = {
+            "obra-superpowers": ("MIT", 15),
+            "mattpocock-skills": ("MIT", 15),
+            "everything-claude-code": ("MIT", 21),
+            "context-engineering-skills": ("MIT", 11),
+            "gstack": ("MIT", 5),
+            "tronghieu-agent-skills": ("MIT", 4),
+            "addyosmani-agent-skills": ("MIT", 4),
+            "awesome-copilot": ("MIT", 2),
+            "osipchuk-agent-skills": ("MIT", 2),
+            "poka-yoke": ("MIT", 1),
+            "anthropic-skills": ("Apache-2.0", 3),
+            "openai-skills": ("Apache-2.0", 1),
+            "basic-memory": ("AGPL-3.0", 7),
+            "tracecat-skills": ("AGPL-3.0", 1),
+        }
         tp_dir = ROOT / "skills/third-party"
         packs = [p for p in sorted(tp_dir.iterdir()) if p.is_dir()]
-        self.assertGreaterEqual(len(packs), 9)
+        self.assertEqual({p.name for p in packs}, set(expected_packs))
         for upstream in packs:
             spdx, _ = catalog.verify_upstream_license(upstream)
-            self.assertIn(spdx, {"MIT", "Apache-2.0"})
+            self.assertEqual(spdx, expected_packs[upstream.name][0])
+            skill_count = len(list(upstream.glob("*/SKILL.md")))
+            self.assertEqual(skill_count, expected_packs[upstream.name][1], upstream.name)
+
+        with tempfile.TemporaryDirectory(prefix=".aw-lic-") as td:
+            tmp = Path(td)
+            bsd_dir = tmp / "bsd-pack"
+            bsd_dir.mkdir()
+            (bsd_dir / "LICENSE").write_text(
+                "Redistribution and use in source and binary forms, with or without modification.\n"
+                "THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS.",
+                encoding="utf-8",
+            )
+            self.assertEqual(catalog.verify_upstream_license(bsd_dir)[0], "BSD")
+
+            gpl_dir = tmp / "gpl-pack"
+            gpl_dir.mkdir()
+            (gpl_dir / "LICENSE").write_text(
+                "GNU GENERAL PUBLIC LICENSE\nVersion 3, 29 June 2007\nTERMS AND CONDITIONS", encoding="utf-8"
+            )
+            self.assertEqual(catalog.verify_upstream_license(gpl_dir)[0], "GPL-3.0")
+
+            stub_mit = tmp / "stub-mit"
+            stub_mit.mkdir()
+            (stub_mit / "LICENSE").write_text("MIT License", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "missing approved OSS license"):
+                catalog.verify_upstream_license(stub_mit)
+
+            nested_conflict = tmp / "nested-conflict"
+            (nested_conflict / "sub").mkdir(parents=True)
+            (nested_conflict / "LICENSE").write_text(
+                "MIT License\nPermission is hereby granted, free of charge.\nTHE SOFTWARE IS PROVIDED \"AS IS\".",
+                encoding="utf-8",
+            )
+            (nested_conflict / "sub/LICENSE").write_text(
+                "GNU GENERAL PUBLIC LICENSE\nVersion 3, 29 June 2007\nTERMS AND CONDITIONS",
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(ValueError, "conflicting nested license"):
+                catalog.verify_upstream_license(nested_conflict)
+
+            bad_notice = tmp / "bad-notice"
+            (bad_notice / "sub").mkdir(parents=True)
+            (bad_notice / "LICENSE").write_text(
+                "MIT License\nPermission is hereby granted, free of charge.\nTHE SOFTWARE IS PROVIDED \"AS IS\".",
+                encoding="utf-8",
+            )
+            (bad_notice / "sub/NOTICE").write_text("Includes LGPL component", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "disallowed license notice"):
+                catalog.verify_upstream_license(bad_notice)
+
+            ccnc_dir = tmp / "ccnc-pack"
+            ccnc_dir.mkdir()
+            (ccnc_dir / "LICENSE").write_text("Creative Commons Attribution-NonCommercial 4.0 (CC-BY-NC)", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "disallowed"):
+                catalog.verify_upstream_license(ccnc_dir)
+
+            empty_dir = tmp / "no-lic-pack"
+            empty_dir.mkdir()
+            with self.assertRaisesRegex(ValueError, "missing LICENSE"):
+                catalog.verify_upstream_license(empty_dir)
 
         curated = list_curated_sources(ROOT)
-        self.assertGreaterEqual(curated["count"], 9)
+        self.assertEqual({row["id"] for row in curated["sources"]}, set(expected_packs))
 
     def test_route_and_hash_checked_load_core_and_third_party(self):
         index = json.loads((ROOT / catalog.OSS_REGISTRY).read_text(encoding="utf-8"))

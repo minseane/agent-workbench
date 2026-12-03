@@ -2,7 +2,7 @@
 
 *Bản tiếng Anh chuẩn OSS: [README.md](../README.md)*
 
-**Agent Workbench** là bộ starter harness thuần Python chuẩn thư viện gốc (`Python 3.11–3.13`, `0` thư viện ngoài cho core, giấy phép `MIT`) giúp điều phối AI agent an toàn, tất định và dễ mở rộng trên Linux, macOS và Windows.
+**Agent Workbench** là bộ starter harness thuần Python chuẩn thư viện gốc (`Python 3.11–3.13`, `0` thư viện ngoài cho core, giấy phép **`AGPL-3.0`**) giúp điều phối AI agent an toàn, tất định và dễ mở rộng trên Linux, macOS và Windows.
 
 ## Khởi Động Trong 1 Phút Với AI Agent
 
@@ -13,7 +13,7 @@ Dán prompt sau cho Claude Code, Antigravity, Cursor hoặc Codex khi mở repo:
 ## Tính Năng Cốt Lõi
 
 - **Lõi thuần stdlib (Zero-dependency):** Mọi module trong `src/workbench_core/` dùng `100%` thư viện chuẩn Python (`dependencies = []`). *(Lưu ý: các script phụ trợ tùy chọn nằm trong `skills/third-party/*/scripts/` thuộc hệ sinh thái gốc của từng upstream skill.)*
-- **Định tuyến & Nạp Skill Kiểm Băm SHA-256:** Đóng gói 3 skill lõi `MIT` + 73 skill chọn lọc (`MIT` / `Apache-2.0` từ 9 repo nguồn), lập chỉ mục gọn nhẹ (`skills_catalog_compact.json` < 32 KB) và kiểm tra băm SHA-256 nghiêm ngặt từ `skills/registry/skills_index.json`.
+- **Định tuyến & Nạp Skill Kiểm Băm SHA-256 (`95` skills):** Đóng gói `3` skill lõi `AGPL-3.0` + `92` skill chọn lọc từ `14` repo chính chủ (`MIT`, `Apache-2.0`, `BSD`, `GPL-3.0`, `AGPL-3.0`), lập chỉ mục gọn nhẹ (`skills_catalog_compact.json` < 48 KB) và kiểm tra băm SHA-256 từ `skills/registry/skills_index.json`. Tuyệt đối chặn vendor `CC-BY-NC` và repo thiếu `LICENSE`.
 - **An Toàn 4 Bề Mặt (`config/harness_surfaces.json`):** Tách rõ vùng `LOCKED`, `EDITABLE`, `APPEND_ONLY`, `HUMAN_CONTROLLED`, chống symlink/junction thoát workspace.
 - **Cổng Kiểm Chứng Một Lệnh (`verify-core`):** Chạy tuần tự `lint (L01–L08) -> validate -> doctor -> unittest`.
 - **Cách Ly Workspace & Máy Cá Nhân:** Thư mục `workspaces/<project>/` được git-ignore nên bạn có thể chạy `git init` độc lập trong từng workspace dự án con mà không làm bẩn repo gốc; file snapshot cục bộ `*.local.json` cũng được git-ignore hoàn toàn.
@@ -49,4 +49,4 @@ python -B wb.py --json verify-core
 - [docs/extension-guide.md](extension-guide.md) — Hướng dẫn thêm adapter, template, linter và skill
 - [docs/qa-funnel.md](qa-funnel.md) — Phễu kiểm thử 3 tầng (`Tier 0 -> Tier 1 -> Tier 2`)
 - [docs/communication-protocol.md](communication-protocol.md) — Nguyên tắc phản biện và phối hợp
-- [THIRD_PARTY_LICENSES.md](../THIRD_PARTY_LICENSES.md) — Danh sách đầy đủ giấy phép `MIT` / `Apache-2.0` của 73 skill bên thứ ba
+- [THIRD_PARTY_LICENSES.md](../THIRD_PARTY_LICENSES.md) — Danh sách đầy đủ giấy phép `MIT` / `Apache-2.0` / `BSD` / `GPL-3.0` / `AGPL-3.0` của `92` skill bên thứ ba

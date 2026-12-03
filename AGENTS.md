@@ -10,7 +10,7 @@
 - `wb.py`: Zero-`PYTHONPATH` CLI launcher for Windows, macOS, and Linux (`python wb.py ...`).
 - `src/workbench_core/`: Deterministic CLI, skill router, hash-checked loader, ledger, linter (`L01–L08`), doctor, project factory, and runtime adapters.
 - `config/`: Neutral host/MCP/CLI registries (`*.local.json` overrides are git-ignored), runtime profiles, and surface rules.
-- `skills/core/` & `skills/third-party/`: MIT core skills + permissive third-party packs with verified `LICENSE` files.
+- `skills/core/` & `skills/third-party/`: AGPL-3.0 core skills + verified open-source packs (`MIT`, `Apache-2.0`, `BSD`, `GPL-3.0`, `AGPL-3.0` with explicit `LICENSE` files; `CC-BY-NC` and unlicensed repos blocked).
 - `skills/curated_skill_sources.json`: Manifest for syncing optional external skill packs into `skills/local_catalog/` via `python wb.py skills-sync`.
 - `templates/` & `workspaces/`: Isolated project branch scaffolding (`workspaces/` is git-ignored except `.gitkeep`, so subprojects inside `workspaces/<id>/` may run independent `git init`).
 - `docs/`: [Architecture](docs/architecture.md), [Communication Protocol](docs/communication-protocol.md), [Extension Guide](docs/extension-guide.md), [QA Funnel](docs/qa-funnel.md), and [Vietnamese Guide](docs/readme.vi.md).

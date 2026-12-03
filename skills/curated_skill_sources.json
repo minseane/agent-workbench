@@ -18,7 +18,7 @@
       "ref": "main",
       "license": "MIT",
       "vendored": true,
-      "notes": "14 engineering and productivity skills vendored under skills/third-party/mattpocock-skills/ (includes grill-with-docs; omits 157-byte grill-me alias stub).",
+      "notes": "15 engineering and productivity skills vendored under skills/third-party/mattpocock-skills/ (includes grill-with-docs and wayfinder; omits 157-byte grill-me stub).",
       "commit": "fe3b143d813e0d9f0b22531e4e4c5f239745d643"
     },
     {
@@ -42,6 +42,16 @@
       "commit": "9f062cad10b9d2d46c0aa4206b025be6bb5a85b1"
     },
     {
+      "id": "gstack",
+      "repo": "garrytan/gstack",
+      "url": "https://github.com/garrytan/gstack",
+      "ref": "main",
+      "license": "MIT",
+      "vendored": true,
+      "notes": "5 planning and review skills (autoplan, design-review, devex-review, plan-ceo-review, plan-eng-review) vendored under skills/third-party/gstack/. Optional preamble scripts use external gstack CLI if installed.",
+      "commit": "1179ab341bd166ba74afbc1ed681b52ce8a3b716"
+    },
+    {
       "id": "tronghieu-agent-skills",
       "repo": "tronghieu/agent-skills",
       "url": "https://github.com/tronghieu/agent-skills",
@@ -50,6 +60,16 @@
       "vendored": true,
       "notes": "4 analytical & writing skills (critical-thinking, deep-reader, diataxis-writer, problem-solver) vendored under skills/third-party/tronghieu-agent-skills/.",
       "commit": "2ff973772abce5763a2ac4a94b178433d3c67ebd"
+    },
+    {
+      "id": "addyosmani-agent-skills",
+      "repo": "addyosmani/agent-skills",
+      "url": "https://github.com/addyosmani/agent-skills",
+      "ref": "main",
+      "license": "MIT",
+      "vendored": true,
+      "notes": "4 engineering planning & quality skills (documentation-and-adrs, doubt-driven-development, planning-and-task-breakdown, security-and-hardening) vendored under skills/third-party/addyosmani-agent-skills/.",
+      "commit": "e997ac5b9a74eab332d5e9793bb38a38c8cfdd74"
     },
     {
       "id": "awesome-copilot",
@@ -62,14 +82,14 @@
       "commit": "248b8a4c2574212218cf6b219c9d8c6eca1eefca"
     },
     {
-      "id": "addyosmani-agent-skills",
-      "repo": "addyosmani/agent-skills",
-      "url": "https://github.com/addyosmani/agent-skills",
+      "id": "osipchuk-agent-skills",
+      "repo": "Osipchuk/agent-skills",
+      "url": "https://github.com/Osipchuk/agent-skills",
       "ref": "main",
       "license": "MIT",
       "vendored": true,
-      "notes": "2 engineering planning & security skills (planning-and-task-breakdown, security-and-hardening) vendored under skills/third-party/addyosmani-agent-skills/.",
-      "commit": "e997ac5b9a74eab332d5e9793bb38a38c8cfdd74"
+      "notes": "2 architecture decision & steelmanning skills (adr-capture, steelman-then-break) vendored under skills/third-party/osipchuk-agent-skills/.",
+      "commit": "bd8e278ed7f79a0ab51b73a0ad6ef0c542a93201"
     },
     {
       "id": "poka-yoke",
@@ -88,18 +108,18 @@
       "ref": "main",
       "license": "Apache-2.0",
       "vendored": true,
-      "notes": "3 Apache-2.0 skills (anthropic-pdf from upstream skills/pdf, mcp-builder, skill-creator) vendored under skills/third-party/anthropic-skills/. doc-coauthoring is not vendored because it lacks an explicit LICENSE.txt.",
+      "notes": "3 Apache-2.0 skills (anthropic-pdf from upstream skills/pdf, mcp-builder, skill-creator) vendored under skills/third-party/anthropic-skills/. doc-coauthoring remains unvendored because anthropics/skills lacks a root LICENSE and skills/doc-coauthoring has no LICENSE.txt.",
       "commit": "6e83444ffacecd38b93d1be8381967de84a427f6"
     },
     {
-      "id": "gstack",
-      "repo": "garrytan/gstack",
-      "url": "https://github.com/garrytan/gstack",
+      "id": "openai-skills",
+      "repo": "openai/skills",
+      "url": "https://github.com/openai/skills",
       "ref": "main",
-      "license": "MIT",
-      "vendored": false,
-      "notes": "Optional MIT suite (includes design-review) requiring local gstack binaries; not vendored because standalone skills reference missing runtime binaries.",
-      "commit": "1179ab341bd166ba74afbc1ed681b52ce8a3b716"
+      "license": "Apache-2.0",
+      "vendored": true,
+      "notes": "1 curated Apache-2.0 skill (cli-creator with explicit LICENSE.txt) vendored under skills/third-party/openai-skills/.",
+      "commit": "49f948faa9258a0c61caceaf225e179651397431"
     },
     {
       "id": "basic-memory",
@@ -107,8 +127,19 @@
       "url": "https://github.com/basicmachines-co/basic-memory",
       "ref": "main",
       "license": "AGPL-3.0",
-      "vendored": false,
-      "notes": "Optional AGPL-3.0 external tool; never vendored into MIT repo. Install locally only if AGPL terms fit your project."
+      "vendored": true,
+      "notes": "7 AGPL-3.0 persistent memory workflow skills (bm-checkpoint, bm-decide, bm-orient, bm-remember, bm-setup, bm-status, bm-writing) vendored under skills/third-party/basic-memory/.",
+      "commit": "9a99b36071f37648be6549c9b812929e97717f09"
+    },
+    {
+      "id": "tracecat-skills",
+      "repo": "TracecatHQ/tracecat",
+      "url": "https://github.com/TracecatHQ/tracecat",
+      "ref": "main",
+      "license": "AGPL-3.0",
+      "vendored": true,
+      "notes": "1 AGPL-3.0 defensive security review skill (security-audit) vendored under skills/third-party/tracecat-skills/.",
+      "commit": "8ecdfe316c20137dc2cacc6bccc7eed6375d51db"
     }
   ]
 }

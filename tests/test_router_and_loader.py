@@ -25,6 +25,8 @@ class RouterAndLoaderTests(unittest.TestCase):
             ("requesting-code-review", "code-review"),
             ("research", "deep-research"),
             ("deep-research", "research"),
+            ("security-audit", "security-review"),
+            ("security-review", "security-audit"),
         ):
             decision = route(index, left, host="codex", supporting={right: "overlapping lane"})
             self.assertEqual(decision["status"], "SELECTED", left)
@@ -69,14 +71,14 @@ class RouterAndLoaderTests(unittest.TestCase):
             (tmp / "skills/registry").mkdir(parents=True)
             shutil.copy2(ROOT / "skills/curated_skill_sources.json", tmp / "skills/curated_skill_sources.json")
             skill_md = tmp / "skills/core/sample/SKILL.md"
-            skill_md.write_text("---\nname: sample\ndescription: Sample skill\n---\n", encoding="utf-8")
+            skill_md.write_text("---\nname: sample\ndescription: Sample skill\nlicense: AGPL-3.0\n---\n", encoding="utf-8")
 
             # Empty rules referencing nothing so build_oss succeeds on the single sample skill.
             (tmp / "config/routing_rules.json").write_text("{}", encoding="utf-8")
             counts = catalog.write_oss_registry(tmp)
             self.assertEqual(counts["canonical"], 1)
 
-            skill_md.write_text("---\nname: sample\ndescription: Edited sample\n---\n", encoding="utf-8")
+            skill_md.write_text("---\nname: sample\ndescription: Edited sample\nlicense: AGPL-3.0\n---\n", encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "build-registry"):
                 catalog.validate_oss(tmp)
 

@@ -43,6 +43,16 @@
       "deep-research"
     ]
   },
+  "security-audit": {
+    "conflicts_with": [
+      "security-review"
+    ]
+  },
+  "security-review": {
+    "conflicts_with": [
+      "security-audit"
+    ]
+  },
   "to-spec": {
     "conflicts_with": [
       "writing-plans",

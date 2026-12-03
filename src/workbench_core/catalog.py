@@ -380,27 +380,48 @@ def write_registry(root, path=REGISTRY):
 
 
 OSS_REGISTRY = "skills/registry/skills_index.json"
-_FORBIDDEN_LICENSES_RE = re.compile(
-    r"(?i)GNU\s+(?:AFFERO\s+|LESSER\s+)?GENERAL\s+PUBLIC\s+LICENSE|\bAGPL\b|\bGPL(?:v[23])?\b|"
-    r"CC-BY-NC|NONCOMMERCIAL|\bBSD\b|\bISC\s+License\b"
-)
-_PERMISSIVE_LICENSE_RE = re.compile(
-    r"(?i)(?:\bMIT\s+License\b|\bApache\s+License\b[^\n]*2\.0)"
+APPROVED_OSS_LICENSES = frozenset({"MIT", "Apache-2.0", "BSD", "GPL-3.0", "AGPL-3.0"})
+_DISALLOWED_LICENSES_RE = re.compile(
+    r"(?i)CC[- ]?BY[- ]?NC|CREATIVE\s+COMMONS[^\n]*NON[- ]?COMMERCIAL|\bNON[- ]?COMMERCIAL\b|"
+    r"GNU\s+LESSER\s+GENERAL\s+PUBLIC\s+LICENSE|\bLGPL(?:v[23])?\b|"
+    r"GNU\s+(?:AFFERO\s+)?GENERAL\s+PUBLIC\s+LICENSE[^\n]*Version\s+2|\bGPLv2\b"
 )
 
 
-def _classify_permissive_license_text(text, label):
-    if _FORBIDDEN_LICENSES_RE.search(text):
-        raise ValueError(f"forbidden or unapproved license terms in {label}")
-    has_apache = bool(re.search(r"(?i)\bApache\s+License\b[^\n]*2\.0", text))
-    has_mit = bool(re.search(r"(?i)\bMIT\s+License\b", text))
-    if not (has_apache or has_mit):
-        raise ValueError(f"missing MIT or Apache-2.0 license text in {label}")
-    return "Apache-2.0" if has_apache else "MIT"
+def _classify_license_text(text, label):
+    if _DISALLOWED_LICENSES_RE.search(text):
+        raise ValueError(f"disallowed or unsupported license terms in {label}")
+    header = text[:800]
+    if re.search(r"(?im)^\s*GNU\s+AFFERO\s+GENERAL\s+PUBLIC\s+LICENSE\b[\s\r\n]*Version\s+3\b", header) and re.search(
+        r"(?i)\bTERMS AND CONDITIONS\b", text
+    ):
+        return "AGPL-3.0"
+    if re.search(r"(?im)^\s*GNU\s+GENERAL\s+PUBLIC\s+LICENSE\b[\s\r\n]*Version\s+3\b", header) and re.search(
+        r"(?i)\bTERMS AND CONDITIONS\b", text
+    ):
+        return "GPL-3.0"
+    if re.search(r"(?im)^\s*Apache\s+License\b[\s\r\n]*(?:\bVersion\s+)?2\.0\b", header) and re.search(
+        r"(?i)TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION", text
+    ):
+        return "Apache-2.0"
+    if (
+        re.search(r"(?im)^\s*MIT\s+License\b", header)
+        and re.search(r"(?i)Permission\s+is\s+hereby\s+granted,\s+free\s+of\s+charge", text)
+        and re.search(r"(?i)THE\s+SOFTWARE\s+IS\s+PROVIDED", text)
+    ):
+        return "MIT"
+    if re.search(r"(?i)Redistribution\s+and\s+use\s+in\s+source\s+and\s+binary\s+forms", header) and re.search(
+        r"(?i)THIS\s+SOFTWARE\s+IS\s+PROVIDED", text
+    ):
+        return "BSD"
+    raise ValueError(f"missing approved OSS license (MIT/Apache-2.0/BSD/GPL-3.0/AGPL-3.0) in {label}")
+
+
+_classify_permissive_license_text = _classify_license_text
 
 
 def verify_upstream_license(upstream_dir):
-    """Require explicit MIT or Apache-2.0 license files with zero conflicting/copyleft terms."""
+    """Require explicit MIT, Apache-2.0, BSD, GPL-3.0, or AGPL-3.0 license files without disallowed terms."""
     upath = Path(upstream_dir)
     if not upath.is_dir():
         raise ValueError(f"upstream skill pack does not exist: {upath}")
@@ -413,10 +434,9 @@ def verify_upstream_license(upstream_dir):
     if not lic_paths:
         raise ValueError(f"vendored third-party skill pack missing LICENSE file: {upath.name}")
 
-    # Inspect all top-level and nested LICENSE/COPYING/NOTICE files to ensure zero hidden copyleft terms.
     spdx_found = []
     for lp in lic_paths:
-        spdx_found.append(_classify_permissive_license_text(lp.read_text(encoding="utf-8-sig", errors="replace"), f"{upath.name}/{lp.name}"))
+        spdx_found.append(_classify_license_text(lp.read_text(encoding="utf-8-sig", errors="replace"), f"{upath.name}/{lp.name}"))
     if len(set(spdx_found)) > 1:
         raise ValueError(f"conflicting top-level license types in {upath.name}: {spdx_found}")
 
@@ -426,10 +446,15 @@ def verify_upstream_license(upstream_dir):
         uname = extra.name.upper()
         if uname.startswith(("LICENSE", "COPYING", "NOTICE")):
             txt = extra.read_text(encoding="utf-8-sig", errors="replace")
-            if _FORBIDDEN_LICENSES_RE.search(txt):
-                raise ValueError(f"forbidden license notice in {upath.name}/{extra.relative_to(upath).as_posix()}")
+            if _DISALLOWED_LICENSES_RE.search(txt) or (uname.startswith("NOTICE") and re.search(r"(?i)\bproprietary\b", txt)):
+                raise ValueError(f"disallowed license notice in {upath.name}/{extra.relative_to(upath).as_posix()}")
             if uname.startswith(("LICENSE", "COPYING")):
-                _classify_permissive_license_text(txt, f"{upath.name}/{extra.relative_to(upath).as_posix()}")
+                nested_spdx = _classify_license_text(txt, f"{upath.name}/{extra.relative_to(upath).as_posix()}")
+                if nested_spdx != spdx_found[0]:
+                    raise ValueError(
+                        f"conflicting nested license {nested_spdx} in "
+                        f"{upath.name}/{extra.relative_to(upath).as_posix()} (expected {spdx_found[0]})"
+                    )
 
     return spdx_found[0], lic_paths[0].name
 
@@ -445,6 +470,13 @@ def build_oss(root):
     canonical = []
     seen_ids = set()
 
+    root_license_path = root_path / "LICENSE"
+    root_spdx = (
+        _classify_license_text(root_license_path.read_text(encoding="utf-8-sig", errors="replace"), "LICENSE")
+        if root_license_path.is_file()
+        else None
+    )
+
     core_dir = safe_path(root_path, "skills/core")
     if core_dir.is_dir():
         for skill_md in sorted(core_dir.glob("*/SKILL.md")):
@@ -454,7 +486,7 @@ def build_oss(root):
             seen_ids.add(sid)
             rel = f"skills/core/{sid}/SKILL.md"
             rule = rules.get(sid, {})
-            canonical.append(_record(
+            rec = _record(
                 root_path,
                 rel,
                 None,
@@ -467,11 +499,18 @@ def build_oss(root):
                 project_scopes=["CORE", "GENERAL"],
                 demotion_reason=None,
                 source_version="1.0.0",
-                source={"type": "core", "upstream": "starter-core", "license": "MIT"},
+                source={"type": "core", "upstream": "starter-core", "license": root_spdx or "AGPL-3.0"},
                 routing_evidence=rules_rel if rule else None,
                 variants=[],
                 **({"dependencies": []} | rule),
-            ))
+            )
+            core_lic = rec.get("license")
+            if core_lic not in APPROVED_OSS_LICENSES:
+                raise ValueError(f"core skill {sid} must declare an approved OSS license in frontmatter, got {core_lic!r}")
+            if root_spdx is not None and core_lic != root_spdx:
+                raise ValueError(f"core skill {sid} license {core_lic!r} differs from repository LICENSE {root_spdx!r}")
+            rec["source"]["license"] = core_lic
+            canonical.append(rec)
 
     tp_dir = safe_path(root_path, "skills/third-party")
     if tp_dir.is_dir():
