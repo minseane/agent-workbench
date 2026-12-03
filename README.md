@@ -2,44 +2,45 @@
 
 *Read this in Vietnamese: [docs/readme.vi.md](docs/readme.vi.md)*
 
-A zero-dependency Python 3.11–3.13 AI agent harness starter: deterministic skill routing, SHA-256 verified skill loading, isolated project branches, local/CI portability checks, and multi-runtime QA fallback.
+A zero-dependency Python 3.11–3.13 AI agent harness starter: deterministic skill routing, SHA-256 verified skill loading, isolated project workspaces, local/CI portability checks, and multi-runtime QA fallback.
+
+## 1-Minute Start with Your AI Agent
+
+Paste this prompt into Claude Code, Antigravity, Cursor, or Codex inside this repository:
+
+> Read `AGENTS.md` and browse `skills/registry/skills_catalog_compact.json`. Run `python wb.py --json verify-core --portable`, then route the task using concise English technical keywords via `python wb.py --json route "<query>"` and load verified skills with `load`.
 
 ## Features
 
-- **Zero external dependencies:** Pure Python standard library (`dependencies = []`) running cleanly on Linux, macOS, and Windows.
-- **Deterministic Skills & SHA-256 Loader:** Verified skill index (`skills/registry/skills_index.json`), license checks (`MIT` / `Apache-2.0`), and exact hash readback before execution.
+- **Zero-dependency core:** Pure Python standard library inside `src/workbench_core/` (`dependencies = []`), running cleanly on Linux, macOS, and Windows. *(Optional helper scripts shipped inside `skills/third-party/*/scripts/` belong to their upstream ecosystems.)*
+- **Deterministic Skills & SHA-256 Loader:** 3 core MIT skills + 73 verified permissive skills (`MIT` / `Apache-2.0`), indexed in `skills/registry/skills_catalog_compact.json` (< 32 KB) with strict SHA-256 readback from `skills/registry/skills_index.json`.
 - **4-Surface Safety (`config/harness_surfaces.json`):** Enforces `LOCKED`, `EDITABLE`, `APPEND_ONLY`, and `HUMAN_CONTROLLED` boundaries plus symlink/junction rejection.
 - **Unified ACI Verification (`verify-core`):** Runs fast linter (`L01–L08`), registry & skill validation, read-only `doctor` diagnostics, and `unittest` in one fail-fast command.
-- **Clean Local Overrides (`*.local.json`):** Keeps machine-specific `cli_registry.local.json`, `mcp_registry.local.json`, `plugin_registry.local.json`, and `runtime_profiles.local.json` git-ignored.
-- **Curated External Sync (`skills-sync`):** Pulls optional external packs into git-ignored `skills/local_catalog/` without Git submodules.
+- **Clean Workspace & Local Isolation:** Project work under `workspaces/<project>/` is git-ignored so each subproject can safely run its own `git init`; machine overrides (`*.local.json`) remain untracked.
+- **Curated External Sync (`skills-sync`):** Pulls optional external packs into git-ignored `skills/local_catalog/` using pure stdlib `urllib` + `zipfile` (no Git submodules).
 
 ## Quickstart
 
-### Linux / macOS
+The root launcher `wb.py` injects `src/` automatically across Windows, macOS, and Linux (no `PYTHONPATH` required; use `python3` if your POSIX environment has no `python` alias, or run `pip install -e .` for the `workbench-core` script):
+
 ```bash
-PYTHONPATH=src python3 -B -m workbench_core --json doctor
-PYTHONPATH=src python3 -B -m workbench_core --json verify-core
+python -B wb.py --json doctor
+python -B wb.py --json verify-core
 ```
 
-### Windows (PowerShell)
-```powershell
-$env:PYTHONPATH = "src"
-python -B -m workbench_core --json doctor
-python -B -m workbench_core --json verify-core
-```
+*(Alternative without `wb.py`: `PYTHONPATH=src python3 -B -m workbench_core --json verify-core` on Linux/macOS, or `$env:PYTHONPATH="src"; python -B -m workbench_core --json verify-core` on Windows PowerShell.)*
 
 ## Common CLI Commands
 
-Run via `python3 -m workbench_core` (or `workbench-core` after installing the package):
-
 | Command | Purpose |
 |---|---|
-| `python3 -m workbench_core --json doctor` | Zero-token environment, lint, catalog, and QA fallback check |
-| `python3 -m workbench_core --json verify-core` | Run full gate: `lint -> validate -> doctor -> unittest` |
-| `python3 -m workbench_core --json route "<query>"` | Route a task query to matching active skills |
-| `python3 -m workbench_core --json validate` | Verify skill registry, SHA-256 checksums, and upstream licenses |
-| `python3 -m workbench_core --json skills-sync --list` | List curated optional skill sources |
-| `python3 -m workbench_core --json sync-capabilities --dry-run` | Preview host CLI/MCP probe results |
+| `python wb.py --json doctor` | Zero-token environment, path-length, lint, catalog, and QA fallback check |
+| `python wb.py --json verify-core` | Run full gate: `lint -> validate -> doctor -> unittest` |
+| `python wb.py --json route "<query>"` | Route an English technical query to matching active skills |
+| `python wb.py --json validate` | Verify skill registry, SHA-256 checksums, and upstream licenses |
+| `python wb.py --json build-registry` | Rebuild `skills_index.json` & `skills_catalog_compact.json` after editing a skill |
+| `python wb.py --json skills-sync --list` | List curated optional skill sources |
+| `python wb.py --json sync-capabilities --dry-run` | Preview host CLI/MCP probe results |
 
 ## Architecture & Docs
 
@@ -51,17 +52,19 @@ Run via `python3 -m workbench_core` (or `workbench-core` after installing the pa
 
 ## Credits & Third-Party Skills
 
-All 64 vendored third-party skills carry permissive upstream licenses (`MIT` or `Apache-2.0`). Full license texts live in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) and inside each pack under `skills/third-party/`:
+All 73 vendored third-party skills carry permissive upstream licenses (`MIT` or `Apache-2.0`). Full license texts live in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) and inside each pack under `skills/third-party/`:
 
 | Pack | Count | License | Upstream Repository |
 |---|---:|---|---|
-| `obra-superpowers` | 14 | MIT | [obra/superpowers](https://github.com/obra/superpowers) |
+| `obra-superpowers` | 15 | MIT | [obra/superpowers](https://github.com/obra/superpowers) |
 | `mattpocock-skills` | 14 | MIT | [mattpocock/skills](https://github.com/mattpocock/skills) |
-| `everything-claude-code` | 20 | MIT | [affaan-m/everything-claude-code](https://github.com/affaan-m/everything-claude-code) |
+| `everything-claude-code` | 21 | MIT | [affaan-m/everything-claude-code](https://github.com/affaan-m/everything-claude-code) |
 | `context-engineering-skills` | 11 | MIT | [muratcankoylan/Agent-Skills-for-Context-Engineering](https://github.com/muratcankoylan/Agent-Skills-for-Context-Engineering) |
+| `tronghieu-agent-skills` | 4 | MIT | [tronghieu/agent-skills](https://github.com/tronghieu/agent-skills) |
 | `awesome-copilot` | 2 | MIT | [github/awesome-copilot](https://github.com/github/awesome-copilot) |
+| `addyosmani-agent-skills` | 2 | MIT | [addyosmani/agent-skills](https://github.com/addyosmani/agent-skills) |
 | `poka-yoke` | 1 | MIT | [rainmanjam/poka-yoke](https://github.com/rainmanjam/poka-yoke) |
-| `anthropic-skills` | 2 | Apache-2.0 | [anthropics/skills](https://github.com/anthropics/skills) |
+| `anthropic-skills` | 3 | Apache-2.0 | [anthropics/skills](https://github.com/anthropics/skills) |
 
 ## Release Cadence
 

@@ -56,6 +56,8 @@ _SECRET_LEAK_RE = re.compile(
     "\x2d----BEGIN [A-Z ]*PRIVATE KEY\x2d----|"
     r"(?i:(?:api[_-]?key|secret[_-]?key|access[_-]?token)\s*[:=]\s*[\"'][A-Za-z0-9_\-]{12,}[\"'])"
 )
+_MASKED_SECRET_PLACEHOLDER_RE = re.compile(r"^(?:[a-z]{1,8}-){0,2}[xX]{4,}$")
+_QUOTED_SECRET_VALUE_RE = re.compile(r"[:=]\s*[\"']([^\"']+)[\"']\Z")
 _HOME_PATH_RE = re.compile(
     r"(?:[A-Za-z]:[/\\]Users[/\\][^/\\\s\"'`<>]+|/(?:Users|home)/[^/\s\"'`<>]+)"
 )
@@ -391,6 +393,7 @@ def _check_locked_surface_diff(root, layout=None, *, allow_locked_job=False):
         proc = subprocess.run(
             ["git", "-C", str(root), "status", "--porcelain=v1", "-z"],
             shell=False,
+            stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -471,6 +474,19 @@ def _real_home_path_hits(text):
     return hits
 
 
+def _has_secret_leak(text):
+    for match in _SECRET_LEAK_RE.finditer(text):
+        raw = match.group(0)
+        if "=" in raw or ":" in raw:
+            val_match = _QUOTED_SECRET_VALUE_RE.search(raw)
+            if val_match:
+                val = val_match.group(1)
+                if _MASKED_SECRET_PLACEHOLDER_RE.fullmatch(val) and not _SECRET_LEAK_RE.search(val):
+                    continue
+        return True
+    return False
+
+
 def _check_secret_pii_and_portability(root, layout=None):
     """L08: guard active code/config/templates/docs against secrets, home paths, and case collisions."""
     layout = layout or detect_layout(root)
@@ -485,6 +501,7 @@ def _check_secret_pii_and_portability(root, layout=None):
             "SECURITY.md",
             "UPGRADE.md",
             "pyproject.toml",
+            "wb.py",
             "docs/*.md",
             "src/**/*.py",
             "config/*.json",
@@ -506,7 +523,7 @@ def _check_secret_pii_and_portability(root, layout=None):
             continue
         text = path.read_text(encoding="utf-8-sig")
         rel = path.relative_to(root).as_posix()
-        secret_hit = bool(_SECRET_LEAK_RE.search(text))
+        secret_hit = _has_secret_leak(text)
         if not secret_hit and path.suffix.lower() == ".json":
             try:
                 parsed = json.loads(text)
@@ -514,7 +531,7 @@ def _check_secret_pii_and_portability(root, layout=None):
                 parsed = None
             if parsed is not None:
                 for key, val in _iter_json_items(parsed):
-                    if _SECRET_LEAK_RE.search(val) or (
+                    if _has_secret_leak(val) or (
                         key and _SECRET_KEY_NAME_RE.match(key) and _JSON_SECRET_VAL_RE.match(val)
                     ):
                         secret_hit = True
@@ -548,6 +565,7 @@ def _check_secret_pii_and_portability(root, layout=None):
             proc = subprocess.run(
                 ["git", "-C", str(root), "ls-files", "-z"],
                 shell=False,
+                stdin=subprocess.DEVNULL,
                 capture_output=True,
                 text=True,
                 encoding="utf-8",

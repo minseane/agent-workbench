@@ -1,5 +1,6 @@
 """Repository layout abstraction supporting both Core and OSS starter topologies."""
 from dataclasses import dataclass
+import os
 from pathlib import Path
 
 
@@ -91,11 +92,31 @@ def detect_layout(root, *, strict=False):
 def discover_repo_root(module_file):
     """Discover the repository root cleanly for both Core and OSS layouts."""
     resolved = Path(module_file).resolve()
-    cursor = resolved.parent
+    for start in (resolved.parent,):
+        cursor = start
+        for _ in range(7):
+            if _match_layout(cursor) is not None:
+                return cursor
+            if cursor.parent == cursor:
+                break
+            cursor = cursor.parent
+
+    env_root = os.environ.get("WORKBENCH_ROOT")
+    if env_root:
+        candidate = Path(env_root)
+        if not candidate.is_dir():
+            raise ValueError(f"invalid WORKBENCH_ROOT: {env_root!r}")
+        env_resolved = candidate.resolve()
+        if _match_layout(env_resolved) is None:
+            raise ValueError(f"invalid WORKBENCH_ROOT layout: {env_root!r}")
+        return env_resolved
+
+    cursor = Path.cwd().resolve()
     for _ in range(7):
         if _match_layout(cursor) is not None:
             return cursor
         if cursor.parent == cursor:
             break
         cursor = cursor.parent
+
     return resolved.parents[3] if "03_CAPABILITY_ROUTING" in resolved.parts else resolved.parents[2]

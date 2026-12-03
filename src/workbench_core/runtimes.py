@@ -154,10 +154,12 @@ _SAFE_ENV = frozenset({
 def _safe_runtime_environment():
     # Allow only known non-secret OS/configuration paths. A denylist cannot
     # reliably recognize arbitrary custom secret variable names.
-    return {
+    env = {
         name: value for name, value in os.environ.items()
         if name.upper() in _SAFE_ENV or name.upper().startswith("LC_")
     }
+    env.setdefault("GIT_TERMINAL_PROMPT", "0")
+    return env
 
 
 @dataclass(frozen=True)

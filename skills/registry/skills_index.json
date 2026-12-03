@@ -117,6 +117,41 @@
       "compatibility": null,
       "demotion_reason": null,
       "dependencies": [],
+      "description": "Use this skill whenever the user wants to do anything with PDF files. This includes reading or extracting text/tables from PDFs, combining or merging multiple PDFs into one, splitting PDFs apart, rotating pages, adding watermarks, creating new PDFs, filling PDF forms, encrypting/decrypting PDFs, extracting images, and OCR on scanned PDFs to make them searchable. If the user mentions a .pdf file or asks to produce one, use this skill.",
+      "id": "anthropic-pdf",
+      "issues": [
+        "missing:compatibility",
+        "missing:allowed-tools",
+        "missing:metadata"
+      ],
+      "key": "anthropic-pdf",
+      "license": "Complete terms in LICENSE.txt",
+      "lifecycle_tier": "ACTIVE",
+      "metadata": null,
+      "name": "anthropic-pdf",
+      "partition": "third-party",
+      "path": "skills/third-party/anthropic-skills/anthropic-pdf/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "58e89e5812ba2e0a41ca460866e19b84f8cc8ad62f574af9c7809d63d6734990",
+      "source": {
+        "license": "Apache-2.0",
+        "license_file": "LICENSE.txt",
+        "type": "third-party",
+        "upstream": "anthropic-skills"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
       "description": "Transform Claude Code into a fully autonomous agent system with persistent memory, scheduled operations, computer use, and task queuing. Replaces standalone agent frameworks (Hermes, AutoGPT) by leveraging Claude Code's native crons, dispatch, MCP tools, and memory. Use when the user wants continuous autonomous operation, scheduled tasks, or a self-directing agent loop.",
       "id": "autonomous-agent-harness",
       "issues": [
@@ -224,6 +259,9 @@
     {
       "allowed-tools": null,
       "compatibility": null,
+      "conflicts_with": [
+        "requesting-code-review"
+      ],
       "demotion_reason": null,
       "dependencies": [],
       "description": "Review the changes since a fixed point (commit, branch, tag, or merge-base) along two axes: Standards (does the code follow this repo's documented coding standards?) and Spec (does the code match what the originating issue/spec asked for?). Runs both reviews in parallel sub-agents and reports them side by side. Use when the user wants to review a branch, a PR, work-in-progress changes, or asks to \"review since X\".",
@@ -245,7 +283,7 @@
         "GENERAL"
       ],
       "route_enabled": true,
-      "routing_evidence": null,
+      "routing_evidence": "config/routing_rules.json",
       "sha256": "9c921a8d88138a41401d8897ca1bb852088ab1b7b605cdd04edc13e3e8aab6dd",
       "source": {
         "license": "MIT",
@@ -515,6 +553,81 @@
       "compatibility": null,
       "demotion_reason": null,
       "dependencies": [],
+      "description": "Audit the reasoning of a document or argument (memo, proposal, investment analysis, board paper, article, the user's own draft): claims, evidence, unstated assumptions, logical gaps, fallacies, and what would falsify it, each anchored to quoted text. Use whenever the user wants reasoning examined, in any language (\"audit this argument\", \"is this analysis sound\", \"poke holes in this proposal\", \"review the logic of my draft\"; Vietnamese \"phản biện giúp tôi\", \"soi lập luận này\", \"tài liệu này có lỗ hổng gì\", \"góp ý bản nháp của tôi\"), even when they never say \"critical thinking\". Also use when the user drops a document and asks whether to trust or act on it, or asks to see their reasoning profile. Not for company-level strategic bets (strategy-board) or learning a topic through dialogue (socratic-questor).",
+      "id": "critical-thinking",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools",
+        "missing:metadata"
+      ],
+      "key": "critical-thinking",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": null,
+      "name": "critical-thinking",
+      "partition": "third-party",
+      "path": "skills/third-party/tronghieu-agent-skills/critical-thinking/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "1ff983b6e45385da77a890018055bef7d698399c6f10b32064511a0f252cc1cf",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "tronghieu-agent-skills"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "Read, study, and answer questions about long books and papers without loading the whole text into one context window, keeping page-anchored notes as a reusable workspace. Use whenever the user asks to read, study, summarize, analyze, review, or answer questions about a long book, textbook, PDF, EPUB, thesis, dissertation, survey paper, or any document of roughly 50+ pages, in any language (Vietnamese \"đọc sách\", \"tóm tắt sách\", \"phân tích luận án\"). Also use when a `{slug}-notes/` workspace from a previous session sits next to a source file and the user asks a follow-up question about that book. Not for short documents (under ~30 pages) that fit in context; read those directly.",
+      "id": "deep-reader",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools",
+        "missing:metadata"
+      ],
+      "key": "deep-reader",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": null,
+      "name": "deep-reader",
+      "partition": "third-party",
+      "path": "skills/third-party/tronghieu-agent-skills/deep-reader/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "ba12792414eba77ec419e372daccc3b695c4f0c09d8040b77a50c24b3f7a46a8",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "tronghieu-agent-skills"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "conflicts_with": [
+        "research"
+      ],
+      "demotion_reason": null,
+      "dependencies": [],
       "description": "Produce cited research reports from multiple web sources using firecrawl and exa MCP tools — plan sub-questions, search and deep-read sources, then synthesize findings with inline citations and confidence levels. Use when the user asks to research a topic in depth, run a deep dive or investigation, or do competitive analysis, technology evaluation, market sizing, or due diligence on a company.",
       "id": "deep-research",
       "issues": [
@@ -535,7 +648,7 @@
         "GENERAL"
       ],
       "route_enabled": true,
-      "routing_evidence": null,
+      "routing_evidence": "config/routing_rules.json",
       "sha256": "ca02a97ff8cd794c55a1313ab423a6a165fdf2ce59059a73e08f7cfd957b5319",
       "source": {
         "license": "MIT",
@@ -578,6 +691,78 @@
         "license_file": "LICENSE",
         "type": "third-party",
         "upstream": "mattpocock-skills"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "Use when a superpowers session went wrong and your human partner wants to know why — repeated work, ignored plans, stumbles, poor results, a skill that didn't fire, \"it took too long\", \"why is it so expensive\", \"what is it doing\" — or wants to build a bug report for the superpowers maintainers, for the current session or a past one identified by id or path, on any harness.",
+      "id": "diagnosing-superpowers",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools",
+        "missing:metadata"
+      ],
+      "key": "diagnosing-superpowers",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": null,
+      "name": "diagnosing-superpowers",
+      "partition": "third-party",
+      "path": "skills/third-party/obra-superpowers/diagnosing-superpowers/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "3143de8695c5a2d63e8b1675f33837578076f464deb127c2ebdd0b46fceef886",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "obra-superpowers"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "Write, restructure, classify, and review documentation with the Diataxis framework. Use when the user asks to create, improve, audit, or reorganize documentation of any kind: knowledge bases, help centers, onboarding guides, process docs, manuals, runbooks, product or API docs, tutorials, how-to guides, references, explanations. Also use when the user mentions Diataxis, docs taxonomy, or documentation architecture, or asks why a document feels confusing. Also use for Simplified Technical English (ASD-STE100) or controlled-language rewrites of English technical docs. Not for marketing, legal, sales, press, or fiction writing unless the user wants a Diataxis-style analysis.",
+      "id": "diataxis-writer",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools",
+        "missing:metadata"
+      ],
+      "key": "diataxis-writer",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": null,
+      "name": "diataxis-writer",
+      "partition": "third-party",
+      "path": "skills/third-party/tronghieu-agent-skills/diataxis-writer/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "d04434b870347aed33f91fea731ea948a04a3e799f7f78a9f28abc4aaac680f2",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "tronghieu-agent-skills"
       },
       "source_version": "1.0.0",
       "status": "canonical",
@@ -991,27 +1176,27 @@
       "compatibility": null,
       "demotion_reason": null,
       "dependencies": [],
-      "description": "A relentless interview to sharpen a plan or design.",
-      "id": "grill-me",
+      "description": "A relentless interview to sharpen a plan or design, which also creates docs (ADR's and glossary) as we go.",
+      "id": "grill-with-docs",
       "issues": [
         "missing:license",
         "missing:compatibility",
         "missing:allowed-tools",
         "missing:metadata"
       ],
-      "key": "grill-me",
+      "key": "grill-with-docs",
       "license": null,
       "lifecycle_tier": "ACTIVE",
       "metadata": null,
-      "name": "grill-me",
+      "name": "grill-with-docs",
       "partition": "third-party",
-      "path": "skills/third-party/mattpocock-skills/grill-me/SKILL.md",
+      "path": "skills/third-party/mattpocock-skills/grill-with-docs/SKILL.md",
       "project_scopes": [
         "GENERAL"
       ],
       "route_enabled": true,
       "routing_evidence": null,
-      "sha256": "caaf8b8de1684f96e26b28f3c29189db5c89cce4b73e1c93d86164f66ef88637",
+      "sha256": "7de372c13488f1ee96cc11cd8907b56b6809cc93eef776eeddd37de6b6cbe3fe",
       "source": {
         "license": "MIT",
         "license_file": "LICENSE",
@@ -1437,6 +1622,42 @@
     },
     {
       "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "Breaks work into ordered tasks. Use when you have a spec or clear requirements and need to break work into implementable tasks. Use when a task feels too large to start, when you need to estimate scope, or when parallel work is possible.",
+      "id": "planning-and-task-breakdown",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools",
+        "missing:metadata"
+      ],
+      "key": "planning-and-task-breakdown",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": null,
+      "name": "planning-and-task-breakdown",
+      "partition": "third-party",
+      "path": "skills/third-party/addyosmani-agent-skills/planning-and-task-breakdown/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "79a81f25f4e32ad94fb654e6fa85f63cc69455f1ff2edc8704647d4e0d6c23e1",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "addyosmani-agent-skills"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
       "compatibility": "Cross-platform. The bundled scanner needs Python 3.9+ and no third-party packages. Everything else is language-agnostic guidance; worked examples are TypeScript, Python, Go, Rust and SQL.",
       "demotion_reason": null,
       "dependencies": [],
@@ -1466,6 +1687,42 @@
         "license_file": "LICENSE",
         "type": "third-party",
         "upstream": "poka-yoke"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "Diagnose problems before solving them: turn \"X is broken and we don't know why\" into a precise problem statement, verified root causes, solutions traced to those causes, and a rollout plan. Use whenever the user reports something failing, breaking, slowing, or recurring without a known cause: \"sales dropped and we don't know why\", \"this keeps happening\", \"why does X keep failing\", \"find the root cause\", \"run a post-mortem\", \"5 whys\"; Vietnamese \"sao cứ bị vậy hoài\", \"tìm nguyên nhân gốc\", \"X đang hỏng mà không rõ vì sao\". Trigger even when the user asks for solutions directly: \"give me ideas to fix falling sales\" is a diagnosis request. Not for open-ended ideation when nothing is broken (brainstorm-coach), understanding user needs (design-thinking), or company-level strategic bets (strategy-board).",
+      "id": "problem-solver",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools",
+        "missing:metadata"
+      ],
+      "key": "problem-solver",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": null,
+      "name": "problem-solver",
+      "partition": "third-party",
+      "path": "skills/third-party/tronghieu-agent-skills/problem-solver/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "562e5234896f9efc7774726e8fb94a07ccfd672549923770659230e8d91209e2",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "tronghieu-agent-skills"
       },
       "source_version": "1.0.0",
       "status": "canonical",
@@ -1690,6 +1947,9 @@
     {
       "allowed-tools": null,
       "compatibility": null,
+      "conflicts_with": [
+        "code-review"
+      ],
       "demotion_reason": null,
       "dependencies": [],
       "description": "Use when completing tasks, implementing major features, or before merging to verify work meets requirements",
@@ -1711,7 +1971,7 @@
         "GENERAL"
       ],
       "route_enabled": true,
-      "routing_evidence": null,
+      "routing_evidence": "config/routing_rules.json",
       "sha256": "472f55effd0cd832d56f07a4ed62416773160bc6c684bffe97a977a794af8426",
       "source": {
         "license": "MIT",
@@ -1726,6 +1986,9 @@
     {
       "allowed-tools": null,
       "compatibility": null,
+      "conflicts_with": [
+        "deep-research"
+      ],
       "demotion_reason": null,
       "dependencies": [],
       "description": "Investigate a question against high-trust primary sources and capture the findings as a Markdown file in the repo. Use when the user wants a topic researched, docs or API facts gathered, or reading legwork delegated to a background agent.",
@@ -1747,7 +2010,7 @@
         "GENERAL"
       ],
       "route_enabled": true,
-      "routing_evidence": null,
+      "routing_evidence": "config/routing_rules.json",
       "sha256": "1f629e18ab899412683bc6a1c4efb4339999e27c2fdac328f26ee10a8c031d33",
       "source": {
         "license": "MIT",
@@ -1823,6 +2086,79 @@
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "76835db48dd910061d2e4271b1151793d2fddbabeb2d2866eed068b3580c55d5",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "everything-claude-code"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "Hardens code against vulnerabilities. Use when auditing an input handler for vulnerabilities, when handling user input, authentication, data storage, or external integrations, or when checking a login flow is safe against the OWASP Top Ten. Use when building any feature that accepts untrusted data, manages user sessions or session cookies, or interacts with third-party services. Use when auditing dependencies for known vulnerabilities, triaging package-manager audit findings, or assessing supply-chain risk in a new package. Use when personal data or privacy compliance (GDPR, CCPA) is involved.",
+      "id": "security-and-hardening",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools",
+        "missing:metadata"
+      ],
+      "key": "security-and-hardening",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": null,
+      "name": "security-and-hardening",
+      "partition": "third-party",
+      "path": "skills/third-party/addyosmani-agent-skills/security-and-hardening/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "61eb8050566ffab5ab0f891c247cacae615f685b83f0d9e02283561761ea692b",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "addyosmani-agent-skills"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "Security review checklist and patterns for adding authentication, handling user input, managing secrets, creating API endpoints, or implementing payment and sensitive features.",
+      "id": "security-review",
+      "issues": [
+        "missing:license",
+        "missing:compatibility",
+        "missing:allowed-tools"
+      ],
+      "key": "security-review",
+      "license": null,
+      "lifecycle_tier": "ACTIVE",
+      "metadata": {
+        "origin": "ECC"
+      },
+      "name": "security-review",
+      "partition": "third-party",
+      "path": "skills/third-party/everything-claude-code/security-review/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "58fe0f172e73c3f870cb2e65b9dc171316643808e95e8c1a2b6ea59fc3291760",
       "source": {
         "license": "MIT",
         "license_file": "LICENSE",
@@ -2338,7 +2674,7 @@
       ],
       "route_enabled": true,
       "routing_evidence": null,
-      "sha256": "d67dee189c5f2f6dfa4ec1f696e4d42f2db281bbc83af0121f33406c9bab7809",
+      "sha256": "6f2bfaa915bbfa11ca5a94e09a5ce51887e39265f7404525d6dbc7c519ce3c40",
       "source": {
         "license": "MIT",
         "type": "core",
@@ -2462,13 +2798,13 @@
     }
   ],
   "counts": {
-    "active": 67,
+    "active": 76,
     "candidate": 0,
-    "canonical": 67,
+    "canonical": 76,
     "cold_archive": 0,
     "core": 3,
     "no_route": 0,
-    "third_party": 64
+    "third_party": 73
   },
   "exclusions": [],
   "layout": "oss",

@@ -1,4 +1,14 @@
 {
+  "code-review": {
+    "conflicts_with": [
+      "requesting-code-review"
+    ]
+  },
+  "deep-research": {
+    "conflicts_with": [
+      "research"
+    ]
+  },
   "executing-plans": {
     "conflicts_with": [
       "plan-orchestrate",
@@ -21,6 +31,16 @@
     "conflicts_with": [
       "executing-plans",
       "implement-spec"
+    ]
+  },
+  "requesting-code-review": {
+    "conflicts_with": [
+      "code-review"
+    ]
+  },
+  "research": {
+    "conflicts_with": [
+      "deep-research"
     ]
   },
   "to-spec": {

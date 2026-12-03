@@ -106,6 +106,7 @@ def resolve_library_root(root):
         proc = subprocess.run(
             ["git", "-C", str(root_path), "rev-parse", "--path-format=absolute", "--git-common-dir"],
             shell=False,
+            stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
             encoding="utf-8",

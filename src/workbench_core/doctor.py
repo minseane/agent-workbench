@@ -58,6 +58,12 @@ def run_doctor(root, *, which_fn=None, os_name=None):
         }
 
     qa_fallback = resolve_qa_runtime(root_path, which_fn=finder, os_name=target_os)
+    path_warnings = []
+    if target_os == "nt" and len(str(root_path)) > 120:
+        path_warnings.append(
+            f"repository path length ({len(str(root_path))}) exceeds 120 chars on Windows; "
+            "clone closer to drive root to avoid MAX_PATH (260) issues"
+        )
     return {
         "status": lint_report["status"],
         "layout": layout.mode,
@@ -66,6 +72,7 @@ def run_doctor(root, *, which_fn=None, os_name=None):
         "python_version": platform.python_version(),
         "catalog_mode": catalog_mode,
         "git_repo": (root_path / ".git").exists(),
+        "path_warnings": path_warnings,
         "local_overrides": local_overrides,
         "lint": {
             "status": lint_report["status"],
@@ -89,6 +96,7 @@ def _default_test_runner(root_path, *, portable=False):
         cwd=root_path,
         shell=False,
         env=env,
+        stdin=subprocess.DEVNULL,
         capture_output=True,
         text=True,
         encoding="utf-8",

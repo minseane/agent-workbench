@@ -1,12 +1,12 @@
 {
   "counts": {
-    "active": 67,
+    "active": 76,
     "candidate": 0,
-    "canonical": 67,
+    "canonical": 76,
     "cold_archive": 0,
     "core": 3,
     "no_route": 0,
-    "third_party": 64
+    "third_party": 73
   },
   "full_index_path": "skills/registry/skills_index.json",
   "schema_version": 1,
@@ -34,6 +34,14 @@
       "path": "skills/third-party/everything-claude-code/ai-regression-testing/SKILL.md",
       "summary": "Regression testing strategies for AI-assisted development",
       "upstream": "everything-claude-code"
+    },
+    {
+      "id": "anthropic-pdf",
+      "license": "Apache-2.0",
+      "partition": "third-party",
+      "path": "skills/third-party/anthropic-skills/anthropic-pdf/SKILL.md",
+      "summary": "Use this skill whenever the user wants to do anything with PDF files",
+      "upstream": "anthropic-skills"
     },
     {
       "id": "autonomous-agent-harness",
@@ -124,6 +132,22 @@
       "upstream": "context-engineering-skills"
     },
     {
+      "id": "critical-thinking",
+      "license": "MIT",
+      "partition": "third-party",
+      "path": "skills/third-party/tronghieu-agent-skills/critical-thinking/SKILL.md",
+      "summary": "Audit the reasoning of a document or argument (memo, proposal, investment analysis, board paper, article, the user's own draft): claims,...",
+      "upstream": "tronghieu-agent-skills"
+    },
+    {
+      "id": "deep-reader",
+      "license": "MIT",
+      "partition": "third-party",
+      "path": "skills/third-party/tronghieu-agent-skills/deep-reader/SKILL.md",
+      "summary": "Read, study, and answer questions about long books and papers without loading the whole text into one context window, keeping page-anchor...",
+      "upstream": "tronghieu-agent-skills"
+    },
+    {
       "id": "deep-research",
       "license": "MIT",
       "partition": "third-party",
@@ -138,6 +162,22 @@
       "path": "skills/third-party/mattpocock-skills/diagnosing-bugs/SKILL.md",
       "summary": "Diagnosis loop for hard bugs and performance regressions",
       "upstream": "mattpocock-skills"
+    },
+    {
+      "id": "diagnosing-superpowers",
+      "license": "MIT",
+      "partition": "third-party",
+      "path": "skills/third-party/obra-superpowers/diagnosing-superpowers/SKILL.md",
+      "summary": "Use when a superpowers session went wrong and your human partner wants to know why — repeated work, ignored plans, stumbles, poor results...",
+      "upstream": "obra-superpowers"
+    },
+    {
+      "id": "diataxis-writer",
+      "license": "MIT",
+      "partition": "third-party",
+      "path": "skills/third-party/tronghieu-agent-skills/diataxis-writer/SKILL.md",
+      "summary": "Write, restructure, classify, and review documentation with the Diataxis framework",
+      "upstream": "tronghieu-agent-skills"
     },
     {
       "id": "dispatching-parallel-agents",
@@ -228,11 +268,11 @@
       "upstream": "everything-claude-code"
     },
     {
-      "id": "grill-me",
+      "id": "grill-with-docs",
       "license": "MIT",
       "partition": "third-party",
-      "path": "skills/third-party/mattpocock-skills/grill-me/SKILL.md",
-      "summary": "A relentless interview to sharpen a plan or design.",
+      "path": "skills/third-party/mattpocock-skills/grill-with-docs/SKILL.md",
+      "summary": "A relentless interview to sharpen a plan or design, which also creates docs (ADR's and glossary) as we go.",
       "upstream": "mattpocock-skills"
     },
     {
@@ -324,12 +364,28 @@
       "upstream": "everything-claude-code"
     },
     {
+      "id": "planning-and-task-breakdown",
+      "license": "MIT",
+      "partition": "third-party",
+      "path": "skills/third-party/addyosmani-agent-skills/planning-and-task-breakdown/SKILL.md",
+      "summary": "Breaks work into ordered tasks",
+      "upstream": "addyosmani-agent-skills"
+    },
+    {
       "id": "poka-yoke",
       "license": "MIT",
       "partition": "third-party",
       "path": "skills/third-party/poka-yoke/poka-yoke/SKILL.md",
       "summary": "Mistake-proof code so misuse cannot be expressed, rather than warning against it",
       "upstream": "poka-yoke"
+    },
+    {
+      "id": "problem-solver",
+      "license": "MIT",
+      "partition": "third-party",
+      "path": "skills/third-party/tronghieu-agent-skills/problem-solver/SKILL.md",
+      "summary": "Diagnose problems before solving them: turn \"X is broken and we don't know why\" into a precise problem statement, verified root causes, s...",
+      "upstream": "tronghieu-agent-skills"
     },
     {
       "id": "project-development",
@@ -409,6 +465,22 @@
       "partition": "third-party",
       "path": "skills/third-party/everything-claude-code/search-first/SKILL.md",
       "summary": "Research-before-coding workflow: search npm/PyPI, MCP servers, skills, and GitHub for existing tools before writing custom code, then ado...",
+      "upstream": "everything-claude-code"
+    },
+    {
+      "id": "security-and-hardening",
+      "license": "MIT",
+      "partition": "third-party",
+      "path": "skills/third-party/addyosmani-agent-skills/security-and-hardening/SKILL.md",
+      "summary": "Hardens code against vulnerabilities",
+      "upstream": "addyosmani-agent-skills"
+    },
+    {
+      "id": "security-review",
+      "license": "MIT",
+      "partition": "third-party",
+      "path": "skills/third-party/everything-claude-code/security-review/SKILL.md",
+      "summary": "Security review checklist and patterns for adding authentication, handling user input, managing secrets, creating API endpoints, or imple...",
       "upstream": "everything-claude-code"
     },
     {

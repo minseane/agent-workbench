@@ -2,6 +2,7 @@
 from dataclasses import asdict
 import io
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -41,21 +42,23 @@ class AgentWorkbenchStarterTests(unittest.TestCase):
     def test_oss_skill_catalog_counts_and_permissive_licenses(self):
         counts = catalog.validate_oss(ROOT)
         self.assertGreaterEqual(counts["core"], 3)
-        self.assertGreaterEqual(counts["third_party"], 60)
+        self.assertGreaterEqual(counts["third_party"], 70)
         self.assertEqual(counts["canonical"], counts["core"] + counts["third_party"])
         self.assertEqual(counts["active"], counts["canonical"])
 
         compact = ROOT / catalog.OSS_COMPACT_REGISTRY
         self.assertTrue(compact.is_file())
-        self.assertLess(compact.stat().st_size, 25 * 1024)
+        self.assertLess(compact.stat().st_size, 32 * 1024)
 
         tp_dir = ROOT / "skills/third-party"
-        for upstream in sorted(p for p in tp_dir.iterdir() if p.is_dir()):
+        packs = [p for p in sorted(tp_dir.iterdir()) if p.is_dir()]
+        self.assertGreaterEqual(len(packs), 9)
+        for upstream in packs:
             spdx, _ = catalog.verify_upstream_license(upstream)
             self.assertIn(spdx, {"MIT", "Apache-2.0"})
 
         curated = list_curated_sources(ROOT)
-        self.assertGreaterEqual(curated["count"], 7)
+        self.assertGreaterEqual(curated["count"], 9)
 
     def test_route_and_hash_checked_load_core_and_third_party(self):
         index = json.loads((ROOT / catalog.OSS_REGISTRY).read_text(encoding="utf-8"))
@@ -164,6 +167,7 @@ class AgentWorkbenchStarterTests(unittest.TestCase):
                 [sys.executable, "-B", "-m", "workbench_core", "--json", "skills-sync", "--list"],
                 cwd=ext_cwd,
                 env={"PYTHONPATH": str(SRC), "PATH": ""},
+                stdin=subprocess.DEVNULL,
                 capture_output=True,
                 text=True,
                 encoding="utf-8",
@@ -173,6 +177,25 @@ class AgentWorkbenchStarterTests(unittest.TestCase):
             self.assertEqual(proc.returncode, 0, proc.stderr)
             parsed = json.loads(proc.stdout)
             self.assertEqual(parsed["status"], "OK")
+
+            fake_pkg = Path(ext_cwd) / "workbench_core"
+            fake_pkg.mkdir()
+            (fake_pkg / "cli.py").write_text("def main(): raise RuntimeError('shadowed!')\n", encoding="utf-8")
+            wb_proc = subprocess.run(
+                [sys.executable, "-B", str(ROOT / "wb.py"), "--json", "doctor"],
+                cwd=ext_cwd,
+                env={**os.environ, "PYTHONPATH": ext_cwd},
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                timeout=30,
+                check=False,
+            )
+            self.assertEqual(wb_proc.returncode, 0, wb_proc.stderr)
+            doc = json.loads(wb_proc.stdout)
+            self.assertEqual(doc["status"], "PASS")
+            self.assertEqual(doc["layout"], "oss")
 
     def test_zero_private_leaks_across_repository(self):
         leak_pat = re.compile(

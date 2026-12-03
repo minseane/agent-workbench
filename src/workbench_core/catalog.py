@@ -643,12 +643,20 @@ def validate_oss(root, path=OSS_REGISTRY):
     actual = read_json(root_path, path)
     expected = build_oss(root_path)
     if actual != expected or safe_path(root_path, path).read_bytes() != json_bytes(expected):
-        raise ValueError("OSS skills_index.json differs from reproducible skill library build")
+        raise ValueError(
+            "OSS skills_index.json differs from reproducible skill library build "
+            "(run 'python wb.py build-registry' or 'PYTHONPATH=src python -B -m workbench_core build-registry' "
+            "if you intentionally edited a skill)"
+        )
     if path == OSS_REGISTRY:
         if not (root_path / OSS_COMPACT_REGISTRY).is_file():
             raise ValueError(f"missing compact skill catalog: {OSS_COMPACT_REGISTRY}")
         expected_compact = build_oss_compact(expected)
         actual_compact = read_json(root_path, OSS_COMPACT_REGISTRY)
         if actual_compact != expected_compact or safe_path(root_path, OSS_COMPACT_REGISTRY).read_bytes() != json_bytes(expected_compact):
-            raise ValueError("OSS skills_catalog_compact.json differs from reproducible skill library build")
+            raise ValueError(
+                "OSS skills_catalog_compact.json differs from reproducible skill library build "
+                "(run 'python wb.py build-registry' or 'PYTHONPATH=src python -B -m workbench_core build-registry' "
+                "if you intentionally edited a skill)"
+            )
     return expected["counts"]

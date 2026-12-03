@@ -10,7 +10,8 @@ Select only the minimal active skills needed for a task and bind every read to v
 
 ## Workflow
 
-1. Run `python3 -m workbench_core --json doctor` to confirm `layout: "oss"`, clean `lint`, and healthy skill index.
-2. Browse `skills/registry/skills_catalog_compact.json` or route skills with `python3 -m workbench_core --json route "<query>"` (never load full `skills_index.json` into context).
-3. Load primary/supporting skills via `python3 -m workbench_core --json load <skill_id>` or `workflow` so `loader.py` confirms the SHA-256 digest matches `skills/registry/skills_index.json`.
-4. Keep workspace paths strictly within `workspaces/<project_id>/` using relative POSIX paths without symlinks.
+1. Run `python -B wb.py --json doctor` (or `python3 -m workbench_core --json doctor`) to confirm `layout: "oss"`, clean `lint`, and healthy skill index.
+2. Browse `skills/registry/skills_catalog_compact.json` or route skills with `python -B wb.py --json route "<english keywords>"` (never load full `skills_index.json` into context).
+3. If the user request is non-English (for example Vietnamese), normalize/translate the intent into concise English technical keywords before invoking `route` so lexical BM25 matching stays accurate.
+4. Load primary/supporting skills via `python -B wb.py --json load <skill_id>` or `workflow` so `loader.py` confirms the SHA-256 digest matches `skills/registry/skills_index.json`.
+5. Keep workspace paths strictly within `workspaces/<project_id>/` using relative POSIX paths without symlinks.

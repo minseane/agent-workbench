@@ -1,0 +1,121 @@
+"""Unit tests for runtime QA fallback, model/effort guards, doctor MAX_PATH warnings, and SSRF sync safety."""
+import io
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+import urllib.request
+import zipfile
+
+ROOT = Path(__file__).resolve().parents[1]
+SRC = ROOT / "src"
+if str(SRC) not in sys.path:
+    sys.path.insert(0, str(SRC))
+
+from workbench_core.doctor import run_doctor  # noqa: E402
+from workbench_core.paths import json_bytes  # noqa: E402
+from workbench_core.runtimes import (  # noqa: E402
+    AntigravityCLIAdapter,
+    CodexCLIAdapter,
+    _safe_runtime_environment,
+    resolve_qa_runtime,
+)
+from workbench_core.skills_sync import (  # noqa: E402
+    _MAX_PATH_DEPTH,
+    _SafeGitHubRedirectHandler,
+    sync_curated_source,
+)
+
+
+class RuntimesAndSyncTests(unittest.TestCase):
+    def test_qa_runtime_fallback_and_model_effort_guards(self):
+        chain = resolve_qa_runtime(
+            ROOT,
+            which_fn=lambda exe: f"/usr/bin/{exe}" if "codex" in exe else None,
+            os_name="posix",
+        )
+        self.assertEqual(chain["selected"], "codex")
+        self.assertEqual(chain["provenance"], "CROSS_MODEL")
+
+        fallback = resolve_qa_runtime(ROOT, which_fn=lambda _exe: None, os_name="posix")
+        self.assertEqual(fallback["selected"], "antigravity-blind-subagent")
+        self.assertEqual(fallback["provenance"], "FRESH_CONTEXT_SAME_HOST")
+
+        for alias in ("flash", "flash_lite", "pro"):
+            with self.assertRaisesRegex(ValueError, "forbidden opaque model alias"):
+                AntigravityCLIAdapter(ROOT, model=alias)
+
+        with self.assertRaisesRegex(ValueError, "prohibits high effort"):
+            CodexCLIAdapter(ROOT, model="gpt-6.2-astra", effort="high")
+
+        with self.assertRaisesRegex(ValueError, "forbidden reasoning effort"):
+            CodexCLIAdapter(ROOT, effort="xhigh")
+
+        safe_env = _safe_runtime_environment()
+        self.assertEqual(safe_env.get("GIT_TERMINAL_PROMPT"), "0")
+
+    def test_doctor_emits_non_blocking_windows_max_path_warning(self):
+        deep_fake = Path("C:/" + ("a/" * 65) + "agent-workbench")
+        fake_lint = {"status": "PASS", "elapsed_ms": 1.0, "errors": [], "warnings": []}
+        with patch("workbench_core.doctor.Path.resolve", return_value=deep_fake), \
+                patch("workbench_core.doctor.detect_layout") as mock_layout, \
+                patch("workbench_core.doctor.lint", return_value=fake_lint), \
+                patch("workbench_core.doctor.load_runtime_profiles", return_value={"runtimes": {}}):
+            mock_layout.return_value = mock_layout
+            mock_layout.mode = "oss"
+            mock_layout.local_catalog_dir = "skills/local_catalog"
+            mock_layout.config_dir = "config"
+            report = run_doctor(ROOT, which_fn=lambda _exe: None, os_name="nt")
+        self.assertEqual(report["status"], "PASS")
+        self.assertTrue(report["path_warnings"])
+        self.assertIn("MAX_PATH", report["path_warnings"][0])
+
+    def test_skills_sync_rejects_non_github_redirect_and_excess_depth(self):
+        handler = _SafeGitHubRedirectHandler()
+        req = urllib.request.Request("https://github.com/example/repo/archive/main.zip")
+        with self.assertRaisesRegex(ValueError, "disallowed archive host"):
+            handler.redirect_request(req, None, 302, "Found", {}, "https://127.0.0.1/evil.zip")
+        with self.assertRaisesRegex(ValueError, "disallowed archive host"):
+            handler.redirect_request(req, None, 302, "Found", {}, "http://github.com/downgrade.zip")
+
+        with tempfile.TemporaryDirectory(prefix=".aw-depth-") as td:
+            tmp = Path(td)
+            (tmp / "src/workbench_core").mkdir(parents=True)
+            (tmp / "config").mkdir(parents=True)
+            (tmp / "skills").mkdir(parents=True)
+            (tmp / "skills/curated_skill_sources.json").write_bytes(json_bytes({
+                "schema_version": 1,
+                "sources": [{
+                    "id": "deep-ext",
+                    "repo": "example/deep-ext",
+                    "url": "https://github.com/example/deep-ext",
+                    "ref": "main",
+                    "license": "MIT",
+                    "vendored": False,
+                }],
+            }))
+
+            class FakeResp:
+                def __init__(self, payload):
+                    self._payload = payload
+
+                def __enter__(self):
+                    return self
+
+                def __exit__(self, *_args):
+                    return False
+
+                def read(self, n=-1):
+                    return self._payload[:n] if n >= 0 else self._payload
+
+            too_deep = "/".join(["d"] * (_MAX_PATH_DEPTH + 2)) + "/file.md"
+            buf = io.BytesIO()
+            with zipfile.ZipFile(buf, "w") as zf:
+                zf.writestr("deep-ext-main/" + too_deep, "x")
+            with self.assertRaisesRegex(ValueError, "exceeds max path depth"):
+                sync_curated_source(tmp, "deep-ext", urlopen_fn=lambda *_a, **_kw: FakeResp(buf.getvalue()))
+
+
+if __name__ == "__main__":
+    unittest.main()

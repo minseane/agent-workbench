@@ -8,7 +8,7 @@
       "ref": "main",
       "license": "MIT",
       "vendored": true,
-      "notes": "14 core engineering workflow skills vendored under skills/third-party/obra-superpowers/.",
+      "notes": "15 core engineering workflow skills vendored under skills/third-party/obra-superpowers/ (includes diagnosing-superpowers).",
       "commit": "22f0b463e7a5e579904dd6211a520321035526f7"
     },
     {
@@ -18,7 +18,7 @@
       "ref": "main",
       "license": "MIT",
       "vendored": true,
-      "notes": "14 engineering and productivity skills vendored under skills/third-party/mattpocock-skills/.",
+      "notes": "14 engineering and productivity skills vendored under skills/third-party/mattpocock-skills/ (includes grill-with-docs; omits 157-byte grill-me alias stub).",
       "commit": "fe3b143d813e0d9f0b22531e4e4c5f239745d643"
     },
     {
@@ -28,7 +28,7 @@
       "ref": "main",
       "license": "MIT",
       "vendored": true,
-      "notes": "20 harness, regression, git, and Python skills vendored under skills/third-party/everything-claude-code/.",
+      "notes": "21 harness, regression, security, git, and Python skills vendored under skills/third-party/everything-claude-code/ (includes security-review).",
       "commit": "4adeee6732a12d1540f49a4d50a38ce8c97f9a53"
     },
     {
@@ -42,6 +42,16 @@
       "commit": "9f062cad10b9d2d46c0aa4206b025be6bb5a85b1"
     },
     {
+      "id": "tronghieu-agent-skills",
+      "repo": "tronghieu/agent-skills",
+      "url": "https://github.com/tronghieu/agent-skills",
+      "ref": "main",
+      "license": "MIT",
+      "vendored": true,
+      "notes": "4 analytical & writing skills (critical-thinking, deep-reader, diataxis-writer, problem-solver) vendored under skills/third-party/tronghieu-agent-skills/.",
+      "commit": "2ff973772abce5763a2ac4a94b178433d3c67ebd"
+    },
+    {
       "id": "awesome-copilot",
       "repo": "github/awesome-copilot",
       "url": "https://github.com/github/awesome-copilot",
@@ -50,6 +60,16 @@
       "vendored": true,
       "notes": "2 documentation hygiene skills vendored under skills/third-party/awesome-copilot/.",
       "commit": "248b8a4c2574212218cf6b219c9d8c6eca1eefca"
+    },
+    {
+      "id": "addyosmani-agent-skills",
+      "repo": "addyosmani/agent-skills",
+      "url": "https://github.com/addyosmani/agent-skills",
+      "ref": "main",
+      "license": "MIT",
+      "vendored": true,
+      "notes": "2 engineering planning & security skills (planning-and-task-breakdown, security-and-hardening) vendored under skills/third-party/addyosmani-agent-skills/.",
+      "commit": "e997ac5b9a74eab332d5e9793bb38a38c8cfdd74"
     },
     {
       "id": "poka-yoke",
@@ -68,8 +88,18 @@
       "ref": "main",
       "license": "Apache-2.0",
       "vendored": true,
-      "notes": "2 skills (mcp-builder, skill-creator) vendored under skills/third-party/anthropic-skills/.",
+      "notes": "3 Apache-2.0 skills (anthropic-pdf from upstream skills/pdf, mcp-builder, skill-creator) vendored under skills/third-party/anthropic-skills/. doc-coauthoring is not vendored because it lacks an explicit LICENSE.txt.",
       "commit": "6e83444ffacecd38b93d1be8381967de84a427f6"
+    },
+    {
+      "id": "gstack",
+      "repo": "garrytan/gstack",
+      "url": "https://github.com/garrytan/gstack",
+      "ref": "main",
+      "license": "MIT",
+      "vendored": false,
+      "notes": "Optional MIT suite (includes design-review) requiring local gstack binaries; not vendored because standalone skills reference missing runtime binaries.",
+      "commit": "1179ab341bd166ba74afbc1ed681b52ce8a3b716"
     },
     {
       "id": "basic-memory",

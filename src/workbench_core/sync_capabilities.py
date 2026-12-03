@@ -78,6 +78,7 @@ def _run_probe(executable, args=(), *, timeout=15, workspace=None):
         proc = subprocess.run(
             command,
             shell=False,
+            stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
             encoding="utf-8",
