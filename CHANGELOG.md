@@ -8,20 +8,20 @@ Releases follow SemVer and a 3-tier cadence (same-day hotfix, QA-gated feature b
 ### Fixed
 - **Runtime & Atomic File Hardening (`C01–C03`, `M02`, `M09`):**
   - Replaced hardcoded `"10_projects"` path checks in `runtimes.py` with `detect_layout(workspace).projects_dir` so `workspaces/` isolation and writer leases work in OSS layouts.
-  - Enforced a unified deadline across `stdin`, `proc.wait()`, and `stdout`/`stderr` reader threads in `_run_streaming()`.
-  - Hardened atomic writes (`sync_capabilities.py`, `catalog.py`) with `tempfile.mkstemp()` + `os.fsync()` + `os.replace()`.
-  - Added preflight collision/hash checks before writing `.intent.json` and safe `samefile`/SHA-256 verification before cleanup in `orchestration.py` (`integrate()`).
-- **Linter, Registry, Host, Sync, Ledger & Test Runner Hardening (`M01`, `M06`, `M08`, `M11–M15`, `M17`):**
-  - Added `L07` `--base-ref <ref>` diff verification and `--portable` propagation across `lint` and `verify-core`, plus explicit `checks`/`skipped_checks` reporting.
+  - Enforced a unified deadline across `stdin`, `proc.wait()`, and `stdout`/`stderr` reader threads for **both** buffered (`stream=False`) and streaming (`stream=True`) calls in `_RuntimeAdapter.run()` / `_run_streaming()`.
+  - Hardened atomic writes (`sync_capabilities.py`, `catalog.py`) with `tempfile.mkstemp()`, `os.fsync()`, sibling locking, and rollback backup preservation (`0o644` POSIX mode for registries).
+  - Added preflight collision/hash checks before writing `.intent.json` and safe `samefile`/SHA-256/resuming verification before cleanup in `orchestration.py` (`integrate()`).
+- **Linter, Portable Isolation, Host, Sync, Ledger & Test Runner Hardening (`M01`, `M06`, `M08`, `M11–M15`, `M17`):**
+  - Added `L07` `--base-ref <ref>` diff verification (`--no-renames`), propagated `--portable` across `lint`, `load_runtime_profiles`, `resolve_qa_runtime`, `doctor`, `verify-core`, and child tests so malformed `*.local.json` overrides never poison `--portable` baseline checks while still failing full mode, and exposed `checks`/`skipped_checks`.
   - Made `catalog.build_oss()` emit workspace-agnostic `["CORE", "GENERAL"]` scopes so local `workspaces/` never mutate tracked `skills_index.json`.
-  - Connected `host.adapter(name, root=...)` to live local `cli`/`mcp`/`plugin` inventory overlays, and added sanitized MCP `identity_hash` checks in `sync_capabilities.py` so endpoint changes cannot inherit stale `VERIFIED` proof.
+  - Switched `host.adapter(name, root=...)` to track `LOCAL_INVENTORY_OVERLAY` separately from static `historical_verified` profiles (clearing stale hardcoded versions and demoting unverified static `native-invoke` to `DECLARED`), and required matching non-null `identity_hash` across probed MCP entries in `sync_capabilities.py` (preserving safe non-secret query identifiers such as `?tenant=`).
   - Required non-zero test execution (`tests_ran > 0`) in `verify-core` and `eval`, and explicit 180s timeout handling in `verify-core`'s test runner while pruning `.venv/`/`node_modules/`/`workspaces/`/`skills/local_catalog/` during recursive lint/test scans.
-  - Narrowed `ledger.SENSITIVE` to credential assignments/tokens while tightening credential-store path checks and splitting orphan-workspace errors in `ProjectFactory.create()`.
-  - Removed all private/internal repository identifiers from OSS `linter.py`, `host.py`, and `tests/test_starter.py`, moving optional domain/leak patterns to an opt-in `config/private_leak_rules.json` file.
+  - Narrowed `ledger.SENSITIVE` to credential assignments/tokens while keeping `password.txt`/credential-store path blocks in `evidence_path` and splitting orphan-workspace errors in `ProjectFactory.create()`.
+  - Removed all private/internal repository identifiers from OSS `linter.py`, `host.py`, and `tests/test_starter.py`, and git-ignored optional `config/private_leak_rules.json` (alongside `config/*.local.json`).
 
 ### Added
-- **Security & Routing Regression Suites (`RS-C04`, `RS-C10`):** Added skill/prompt non-execution, symlink/escape denial, labeled routing corpus (`tests/test_router_corpus.py`), and Batch A+B regression coverage across `tests/`.
-- **Honest Staging & QA Provenance (`M03`, `m01–m04`):** `skills-sync` reports `"activation": "STAGED_ONLY_NOT_AUTO_ROUTED"`, `resolve_qa_runtime` reports `"evidence_status": "PLANNED_FROM_EXECUTABLE_PRESENCE"`, and docs reflect `AGPL-3.0` + exact CLI examples.
+- **Security & Routing Regression Suites (`RS-C04`, `RS-C10`):** Added skill/prompt non-execution + rollback/recovery fault injection checks across `tests/`, and labeled routing corpus checks (`17` Public / `16` Core cases in `tests/test_router_corpus.py`).
+- **Honest Staging & QA Provenance (`M03`, `m01–m04`):** `skills-sync` reports `"activation": "STAGED_ONLY_NOT_AUTO_ROUTED"`, `resolve_qa_runtime` reports `"evidence_status": "PLANNED_FROM_EXECUTABLE_PRESENCE"`, and docs align `AGPL-3.0`/`GPL-3.0`, exact `load <id> --job <JOB.json>` syntax, `OpenCodeCLIAdapter` read-only refusal, and local vs CI L07 policy.
 
 ## [1.1.0] - 2026-12-03
 

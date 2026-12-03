@@ -105,7 +105,9 @@ def validate_runtime_profiles(data):
     return data
 
 
-def load_runtime_profiles(root=None):
+def load_runtime_profiles(root=None, *, include_local=None):
+    if include_local is None:
+        include_local = os.environ.get("WORKBENCH_PORTABLE_CI") != "1"
     base_dir = Path(root) if root is not None else _CORE_ROOT
     cfg_dir = detect_layout(base_dir).config_dir
     profile_path = base_dir / cfg_dir / "runtime_profiles.json"
@@ -115,24 +117,25 @@ def load_runtime_profiles(root=None):
     data = json.loads(profile_path.read_text(encoding="utf-8-sig"))
     validate_runtime_profiles(json.loads(json.dumps(data)))
     runtimes = {name: dict(cfg) for name, cfg in (data.get("runtimes") or {}).items()}
-    local_candidates = []
-    if (profile_path.parent / "runtime_profiles.local.json").is_file():
-        local_candidates.append(profile_path.parent / "runtime_profiles.local.json")
-    workspace_local = base_dir / cfg_dir / "runtime_profiles.local.json"
-    if workspace_local.is_file() and workspace_local not in local_candidates:
-        local_candidates.append(workspace_local)
-    for local_path in local_candidates:
-        override = json.loads(local_path.read_text(encoding="utf-8-sig"))
-        if not isinstance(override, dict) or (
-            "schema_version" in override and override.get("schema_version") != 1
-        ):
-            raise ValueError("runtime_profiles.local.json schema_version must be 1")
-        for rname, rcfg in (override.get("runtimes") or {}).items():
-            if not isinstance(rcfg, dict):
-                raise ValueError("invalid local runtime profile override")
-            merged_cfg = dict(runtimes.get(rname, {}))
-            merged_cfg.update(rcfg)
-            runtimes[rname] = merged_cfg
+    if include_local:
+        local_candidates = []
+        if (profile_path.parent / "runtime_profiles.local.json").is_file():
+            local_candidates.append(profile_path.parent / "runtime_profiles.local.json")
+        workspace_local = base_dir / cfg_dir / "runtime_profiles.local.json"
+        if workspace_local.is_file() and workspace_local not in local_candidates:
+            local_candidates.append(workspace_local)
+        for local_path in local_candidates:
+            override = json.loads(local_path.read_text(encoding="utf-8-sig"))
+            if not isinstance(override, dict) or (
+                "schema_version" in override and override.get("schema_version") != 1
+            ):
+                raise ValueError("runtime_profiles.local.json schema_version must be 1")
+            for rname, rcfg in (override.get("runtimes") or {}).items():
+                if not isinstance(rcfg, dict):
+                    raise ValueError("invalid local runtime profile override")
+                merged_cfg = dict(runtimes.get(rname, {}))
+                merged_cfg.update(rcfg)
+                runtimes[rname] = merged_cfg
     data["runtimes"] = runtimes
     return validate_runtime_profiles(data)
 
@@ -200,11 +203,13 @@ def classify_runtime_failure(outcome):
 
 
 def resolve_qa_runtime(root=None, *, preferred_chain=("codex", "claude-code"),
-                       unavailable=None, which_fn=None, os_name=None):
+                       unavailable=None, which_fn=None, os_name=None, include_local=None):
     """Resolve the highest-priority read-only-capable external QA CLI or fall back cleanly."""
+    if include_local is None:
+        include_local = os.environ.get("WORKBENCH_PORTABLE_CI") != "1"
     target_os = os_name or os.name
     finder = which_fn or shutil.which
-    profiles = load_runtime_profiles(root).get("runtimes", {})
+    profiles = load_runtime_profiles(root, include_local=include_local).get("runtimes", {})
     blocked = {k.casefold(): v for k, v in (unavailable or {}).items()}
     exe_key = "executable_nt" if target_os == "nt" else "executable_posix"
 
@@ -500,15 +505,8 @@ class _RuntimeAdapter:
         env = _safe_runtime_environment()
 
         def execute():
-            if stream or on_line is not None:
-                return self._run_streaming(exec_args, target, stdin, env, on_line)
-            try:
-                completed = subprocess.run(exec_args, cwd=target, shell=False, input=stdin,
-                                           timeout=self.timeout, capture_output=True, check=False,
-                                           encoding="utf-8", errors="replace", env=env)
-                return RuntimeResult(completed.returncode, completed.stdout, completed.stderr)
-            except subprocess.TimeoutExpired:
-                raise TimeoutError("native runtime exceeded the configured timeout") from None
+            callback = on_line if (stream or on_line is not None) else None
+            return self._run_streaming(exec_args, target, stdin, env, callback)
 
         if write:
             from .orchestration import TaskStoreWriterGuard

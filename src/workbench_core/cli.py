@@ -255,7 +255,8 @@ def parser():
     verify.add_argument("--host", choices=HOSTS, default="codex")
     _add_evidence(verify)
     commands.add_parser("eval")
-    commands.add_parser("doctor")
+    doctor_cmd = commands.add_parser("doctor")
+    doctor_cmd.add_argument("--portable", action="store_true", default=None)
     verify_core_cmd = commands.add_parser("verify-core")
     verify_core_cmd.add_argument("--portable", action="store_true")
     verify_core_cmd.add_argument("--check-bridges", action="store_true")
@@ -628,7 +629,7 @@ def dispatch(args):
         return {"tests":result.testsRun, "failures":len(result.failures), "errors":len(result.errors),
                 "skipped":len(result.skipped), "status":"PASS" if ok else "FAIL"}, int(not ok)
     if command == "doctor":
-        report = run_doctor(ROOT)
+        report = run_doctor(ROOT, portable=args.portable)
         return report, 0 if report["status"] == "PASS" else 3
     if command == "verify-core":
         report = verify_core(

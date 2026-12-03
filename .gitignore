@@ -8,6 +8,7 @@ build/
 
 # Machine-local capability overrides and synced external catalogs
 config/*.local.json
+config/private_leak_rules.json
 skills/local_catalog/
 
 # Runtime project workspaces (keep folder placeholder only)

@@ -265,13 +265,7 @@ def _merge_mcp_entries(existing_entries, probed_by_host):
             if prior:
                 prior_hash = prior.get("identity_hash")
                 fresh_hash = record.get("identity_hash")
-                if prior_hash is not None or fresh_hash is not None:
-                    identity_matched = prior_hash == fresh_hash
-                else:
-                    identity_matched = (
-                        record.get("type") not in {"http", "sse", "streamable_http"}
-                        and prior.get("host") == "antigravity"
-                    )
+                identity_matched = prior_hash is not None and prior_hash == fresh_hash
                 same_identity = (
                     identity_matched
                     and prior.get("type") == record.get("type")

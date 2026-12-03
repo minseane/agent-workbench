@@ -18,8 +18,10 @@ from .runtimes import load_runtime_profiles, resolve_qa_runtime
 _UNITTEST_SUMMARY_RE = re.compile(r"Ran\s+(\d+)\s+tests?\s+in\s+([0-9.]+s)")
 
 
-def run_doctor(root, *, which_fn=None, os_name=None, portable=False):
+def run_doctor(root, *, which_fn=None, os_name=None, portable=None):
     """Report OS, catalog mode, local overrides, ADE CLIs, lint status, and QA fallback chain."""
+    if portable is None:
+        portable = os.environ.get("WORKBENCH_PORTABLE_CI") == "1"
     root_path = Path(root).resolve(strict=True)
     target_os = os_name or os.name
     finder = which_fn or shutil.which
@@ -46,7 +48,8 @@ def run_doctor(root, *, which_fn=None, os_name=None, portable=False):
     }
 
     lint_report = lint(root_path, portable=portable)
-    profiles = load_runtime_profiles(root_path).get("runtimes", {})
+    include_local = not portable
+    profiles = load_runtime_profiles(root_path, include_local=include_local).get("runtimes", {})
     exe_key = "executable_nt" if target_os == "nt" else "executable_posix"
     ade_clis = {}
     for runtime_id, cfg in sorted(profiles.items()):
@@ -57,7 +60,7 @@ def run_doctor(root, *, which_fn=None, os_name=None, portable=False):
             "installed": bool(resolved),
         }
 
-    qa_fallback = resolve_qa_runtime(root_path, which_fn=finder, os_name=target_os)
+    qa_fallback = resolve_qa_runtime(root_path, which_fn=finder, os_name=target_os, include_local=include_local)
     path_warnings = []
     if target_os == "nt" and len(str(root_path)) > 120:
         path_warnings.append(

@@ -14,7 +14,7 @@ Paste this prompt into Claude Code, Antigravity, Cursor, or Codex inside this re
 
 - **Zero-dependency core:** Pure Python standard library inside `src/workbench_core/` (`dependencies = []`), running cleanly on Linux, macOS, and Windows. *(Optional helper scripts under `skills/third-party/*/scripts/` belong to their upstream ecosystems.)*
 - **Deterministic Skills & SHA-256 Loader:** `3` core AGPL-3.0 skills + `92` verified OSS skills (`MIT`, `Apache-2.0`, `BSD`, `GPL-3.0`, `AGPL-3.0`), indexed in `skills/registry/skills_catalog_compact.json` (< 48 KB) with strict SHA-256 readback from `skills/registry/skills_index.json`. `CC-BY-NC` and unlicensed repos are strictly blocked from vendoring.
-- **4-Surface Safety (`config/harness_surfaces.json`):** Enforces `LOCKED`, `EDITABLE`, `APPEND_ONLY`, and `HUMAN_CONTROLLED` boundaries plus symlink/junction rejection.
+- **4-Surface Safety (`config/harness_surfaces.json`):** Separates `LOCKED`, `EDITABLE`, `APPEND_ONLY`, and `HUMAN_CONTROLLED` boundaries plus symlink/junction rejection (`L07` `--check-diff` is an optional local/operator check; starter CI runs `--portable` with visible `L07 SKIP`, so use branch protection for trusted PR enforcement).
 - **Unified ACI Verification (`verify-core`):** Runs fast linter (`L01–L08`), registry & skill license validation, read-only `doctor` diagnostics, and `unittest` in one fail-fast command.
 - **Clean Workspace & Local Isolation:** `workspaces/<project>/` is git-ignored so each subproject can safely run its own `git init`; machine overrides (`*.local.json`) remain untracked.
 - **Curated External Sync (`skills-sync`):** Pulls optional external packs into git-ignored `skills/local_catalog/` using pure stdlib `urllib` + `zipfile` (no Git submodules).

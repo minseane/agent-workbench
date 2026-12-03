@@ -18,4 +18,4 @@
 ## 4. Add a Curated Skill Pack
 - Either vendor an AGPL-3.0-compatible (`MIT`, `Apache-2.0`, `BSD`, `GPL-3.0`, or `AGPL-3.0`) pack into `skills/third-party/<pack-name>/` with its verbatim `LICENSE` file and rebuild `skills/registry/skills_index.json` via `python wb.py build-registry` (`CC-BY-NC` and unlicensed repos are rejected), **OR**
 - Register an optional external repository (`"vendored": false`) inside `skills/curated_skill_sources.json` so users can stage it on demand via `python wb.py skills-sync --source <id>` (or `workbench-core skills-sync --source <id>`) into git-ignored `skills/local_catalog/` (`STAGED_ONLY_NOT_AUTO_ROUTED`; staged skills are not automatically indexed or routed).
-- To enforce custom domain/leak guardrails locally, add an optional `config/private_leak_rules.json` file with `schema_version: 1` (`domain_terms`, `oss_private_terms`, `protected_branches`).
+- To enforce custom domain/leak guardrails locally, add an optional git-ignored `config/private_leak_rules.local.json` (or `config/private_leak_rules.json`) with `schema_version: 1` (`domain_terms`, `oss_private_terms`, `protected_branches`).

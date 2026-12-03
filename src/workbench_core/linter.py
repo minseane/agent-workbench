@@ -117,30 +117,56 @@ def _check_instruction_budget(root, layout=None):
 _LINTER_REL_PATHS = frozenset()
 
 
-def _load_leak_rules(root, layout=None):
+def _leak_rule_candidates(root, layout=None, *, include_local=True):
     layout = layout or detect_layout(root)
-    candidates = [
-        Path(root) / layout.config_dir / "private_leak_rules.json",
-        Path(__file__).resolve().parents[2] / "config" / "private_leak_rules.json",
-    ]
-    data = {}
-    for candidate in candidates:
-        if candidate.is_file():
-            data = json.loads(candidate.read_text(encoding="utf-8-sig"))
-            break
-    domain_terms = [t for t in data.get("domain_terms", []) if isinstance(t, str) and t]
-    oss_terms = [t for t in data.get("oss_private_terms", []) if isinstance(t, str) and t]
-    protected_branches = frozenset(
-        t for t in data.get("protected_branches", []) if isinstance(t, str) and t
-    )
+    cfg = Path(root) / layout.config_dir
+    if layout.mode == "oss":
+        if not include_local:
+            return []
+        return [cfg / "private_leak_rules.json", cfg / "private_leak_rules.local.json"]
+    candidates = [cfg / "private_leak_rules.json"]
+    if include_local:
+        candidates.append(cfg / "private_leak_rules.local.json")
+    candidates.append(Path(__file__).resolve().parents[2] / "config" / "private_leak_rules.json")
+    return candidates
+
+
+def _load_leak_rules(root, layout=None, *, include_local=True):
+    layout = layout or detect_layout(root)
+    domain_terms = []
+    oss_terms = []
+    protected_branches = set()
+    used_core_local = False
+    fallback_path = (Path(__file__).resolve().parents[2] / "config" / "private_leak_rules.json").resolve()
+    seen = set()
+    for candidate in _leak_rule_candidates(root, layout, include_local=include_local):
+        if not candidate.is_file():
+            continue
+        resolved = candidate.resolve()
+        if resolved in seen:
+            continue
+        if resolved == fallback_path and used_core_local:
+            continue
+        seen.add(resolved)
+        data = json.loads(candidate.read_text(encoding="utf-8-sig"))
+        if not isinstance(data, dict):
+            raise ValueError(f"{candidate.name} must be a JSON object")
+        for key in ("domain_terms", "oss_private_terms", "protected_branches"):
+            if not isinstance(data.get(key, []), list):
+                raise ValueError(f"{candidate.name} {key} must be a list")
+        domain_terms.extend(t for t in data.get("domain_terms", []) if isinstance(t, str) and t)
+        oss_terms.extend(t for t in data.get("oss_private_terms", []) if isinstance(t, str) and t)
+        protected_branches.update(t for t in data.get("protected_branches", []) if isinstance(t, str) and t)
+        if candidate.name == "private_leak_rules.json":
+            used_core_local = True
     domain_re = re.compile(r"(?i)\b(?:" + "|".join(domain_terms) + r")\b") if domain_terms else None
     oss_private_re = re.compile(r"(?i)(?:" + "|".join(oss_terms) + r")") if oss_terms else None
-    return domain_re, oss_private_re, protected_branches
+    return domain_re, oss_private_re, frozenset(protected_branches)
 
 
-def _safe_load_leak_rules(root, layout=None):
+def _safe_load_leak_rules(root, layout=None, *, include_local=True):
     try:
-        return _load_leak_rules(root, layout)
+        return _load_leak_rules(root, layout, include_local=include_local)
     except (OSError, ValueError, json.JSONDecodeError, re.error):
         return None, None, frozenset()
 
@@ -267,25 +293,37 @@ def _check_registry_invariants(root, layout=None, *, portable=False):
         errors.append(f"{branch_reg_path} invalid: {exc}")
 
     cfg_dir = layout.config_dir
+    include_local = not portable
     if ((root / f"{cfg_dir}/runtime_profiles.json").is_file()
-            or (root / f"{cfg_dir}/runtime_profiles.local.json").is_file()):
+            or (include_local and (root / f"{cfg_dir}/runtime_profiles.local.json").is_file())):
         try:
-            load_runtime_profiles(root)
+            load_runtime_profiles(root, include_local=include_local)
         except (OSError, ValueError, json.JSONDecodeError) as exc:
             errors.append(f"runtime_profiles invalid: {exc}")
 
-    if (root / f"{cfg_dir}/private_leak_rules.json").is_file():
+    rule_files = ["private_leak_rules.json"] if layout.mode == "core" or include_local else []
+    if include_local:
+        rule_files.append("private_leak_rules.local.json")
+    validated_rules = False
+    for rname in rule_files:
+        if (root / f"{cfg_dir}/{rname}").is_file():
+            validated_rules = True
+            try:
+                rules_obj = read_json(root, f"{cfg_dir}/{rname}")
+                if not isinstance(rules_obj, dict) or rules_obj.get("schema_version") != 1:
+                    errors.append(f"{rname} must be a JSON object with schema_version 1")
+                    continue
+                for key in ("domain_terms", "oss_private_terms", "protected_branches"):
+                    val = rules_obj.get(key, [])
+                    if not isinstance(val, list) or not all(isinstance(x, str) and x for x in val):
+                        errors.append(f"{rname} {key} must be a list of non-empty strings")
+            except (OSError, ValueError, json.JSONDecodeError) as exc:
+                errors.append(f"{rname} invalid: {exc}")
+    if validated_rules and not errors:
         try:
-            rules_obj = read_json(root, f"{cfg_dir}/private_leak_rules.json")
-            if rules_obj.get("schema_version") != 1:
-                errors.append("private_leak_rules.json schema_version must be 1")
-            for key in ("domain_terms", "oss_private_terms", "protected_branches"):
-                val = rules_obj.get(key, [])
-                if not isinstance(val, list) or not all(isinstance(x, str) and x for x in val):
-                    errors.append(f"private_leak_rules.json {key} must be a list of non-empty strings")
-            _load_leak_rules(root, layout)
+            _load_leak_rules(root, layout, include_local=include_local)
         except (OSError, ValueError, json.JSONDecodeError, re.error) as exc:
-            errors.append(f"private_leak_rules.json invalid: {exc}")
+            errors.append(f"private_leak_rules invalid: {exc}")
 
     if layout.mode == "core":
         mech_rel = "02_SKILL_LIBRARY/registry/MECHANISM_REGISTRY_V0.1.json"
@@ -314,12 +352,12 @@ def _check_registry_invariants(root, layout=None, *, portable=False):
     return errors
 
 
-def _check_no_core_duplication(root, layout=None):
+def _check_no_core_duplication(root, layout=None, *, include_local=True):
     layout = layout or detect_layout(root)
     projects_dir = root / layout.projects_dir
     if not projects_dir.is_dir():
         return []
-    _, _, protected_branches = _safe_load_leak_rules(root, layout)
+    _, _, protected_branches = _safe_load_leak_rules(root, layout, include_local=include_local)
     findings = []
     forbidden_dirs = {"workbench_core", "03_CAPABILITY_ROUTING", "02_SKILL_LIBRARY"}
     skip_walk_dirs = {".git", "__pycache__", "node_modules", ".venv", "venv", "work", "data", "novels", "corpus"}
@@ -360,7 +398,7 @@ def _check_no_core_duplication(root, layout=None):
     return findings
 
 
-def _check_domain_leakage(root, layout=None):
+def _check_domain_leakage(root, layout=None, *, include_local=True):
     layout = layout or detect_layout(root)
     if layout.mode == "oss":
         patterns = (
@@ -385,13 +423,13 @@ def _check_domain_leakage(root, layout=None):
             "R_WORKBENCH_HARNESS_BENCHMARK_AND_CORE_V2_PROPOSAL_2026-12-02.md",
         )
     try:
-        domain_re, oss_private_re, _ = _load_leak_rules(root, layout)
+        domain_re, oss_private_re, _ = _load_leak_rules(root, layout, include_local=include_local)
     except (OSError, ValueError, json.JSONDecodeError, re.error) as exc:
         return [f"private_leak_rules.json invalid: {exc}"]
     if domain_re is None and (layout.mode != "oss" or oss_private_re is None):
         return []
     findings = []
-    scan_excludes = tuple(allowlisted_names) + ("private_leak_rules.json",)
+    scan_excludes = tuple(allowlisted_names) + ("private_leak_rules.json", "private_leak_rules.local.json")
     for path in _iter_core_scan_files(root, patterns, exclude_rels=_LINTER_REL_PATHS, exclude_names=scan_excludes):
         if path.name.endswith(".local.json"):
             continue
@@ -590,7 +628,7 @@ def _has_secret_leak(text):
     return False
 
 
-def _check_secret_pii_and_portability(root, layout=None):
+def _check_secret_pii_and_portability(root, layout=None, *, include_local=True):
     """L08: guard active code/config/templates/docs against secrets, home paths, and case collisions."""
     layout = layout or detect_layout(root)
     if layout.mode == "oss":
@@ -642,14 +680,18 @@ def _check_secret_pii_and_portability(root, layout=None):
         if secret_hit:
             findings.append(f"SECRET_PATTERN [{rel}]: secret/token-like pattern detected")
 
-    _, oss_private_re, _ = _safe_load_leak_rules(root, layout)
+    _, oss_private_re, _ = _safe_load_leak_rules(root, layout, include_local=include_local)
     for path in _iter_core_scan_files(root, home_patterns, exclude_rels=_LINTER_REL_PATHS):
         if path.name.endswith(".local.json"):
             continue
         text = path.read_text(encoding="utf-8-sig")
         rel = path.relative_to(root).as_posix()
         matches = _real_home_path_hits(text)
-        check_private = layout.mode == "oss" and oss_private_re is not None and path.name != "private_leak_rules.json"
+        check_private = (
+            layout.mode == "oss"
+            and oss_private_re is not None
+            and path.name not in {"private_leak_rules.json", "private_leak_rules.local.json"}
+        )
         if check_private:
             matches.extend(oss_private_re.findall(text))
         if not matches and path.suffix.lower() == ".json":
@@ -735,11 +777,12 @@ def lint(root, *, check_bridges=False, check_diff=False, allow_locked_job=False,
             checks.append({"id": check_id, "status": "FAIL", "findings": issues})
             errors.extend(f"[{check_id}] {item}" for item in issues)
 
+    include_local = not portable
     record("L01_INSTRUCTION_BUDGET", _check_instruction_budget(root_path, layout))
     record("L02_ZERO_STUBS", _check_zero_stubs(root_path, layout))
     record("L03_REGISTRY_INVARIANTS", _check_registry_invariants(root_path, layout, portable=portable))
-    record("L04_NO_CORE_DUPLICATION_IN_BRANCHES", _check_no_core_duplication(root_path, layout))
-    record("L05_NO_DOMAIN_LEAKAGE_IN_CORE", _check_domain_leakage(root_path, layout))
+    record("L04_NO_CORE_DUPLICATION_IN_BRANCHES", _check_no_core_duplication(root_path, layout, include_local=include_local))
+    record("L05_NO_DOMAIN_LEAKAGE_IN_CORE", _check_domain_leakage(root_path, layout, include_local=include_local))
     if layout.mode == "oss":
         record("L06_FORBIDDEN_MODEL_ALIASES", _check_forbidden_model_aliases_oss(root_path))
     else:
@@ -757,7 +800,7 @@ def lint(root, *, check_bridges=False, check_diff=False, allow_locked_job=False,
         else:
             record("L07_LOCKED_SURFACE_GUARD", l07_issues)
 
-    record("L08_SECRET_PII_AND_PORTABILITY_GUARD", _check_secret_pii_and_portability(root_path, layout))
+    record("L08_SECRET_PII_AND_PORTABILITY_GUARD", _check_secret_pii_and_portability(root_path, layout, include_local=include_local))
 
     elapsed_ms = round((time.perf_counter() - started) * 1000, 2)
     return {

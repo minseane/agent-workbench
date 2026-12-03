@@ -39,6 +39,8 @@ class Host:
     compliance_level: str = "ADAPTER_BACKED"
     skill_dirs: tuple[str, ...] = ()
     subagent_format: str | None = None
+    evidence_provenance: str = "STATIC_HISTORICAL_PROFILE"
+    historical_verified: tuple[str, ...] = ()
 
     def __post_init__(self):
         if self.compliance_level not in COMPLIANCE_LEVELS:
@@ -192,9 +194,10 @@ def adapter(name, root=None):
         return profile
 
     tables = inventory(root_path, include_local=True)
-    observed_version = profile.version
-    for row in tables["cli"].get("entries", []):
-        if row.get("host") == name and row.get("version_status") == "OBSERVED" and row.get("version"):
+    cli_rows = [row for row in tables["cli"].get("entries", []) if row.get("host") == name]
+    observed_version = None
+    for row in cli_rows:
+        if row.get("version_status") == "OBSERVED" and row.get("version"):
             observed_version = row["version"]
             break
 
@@ -202,10 +205,17 @@ def adapter(name, root=None):
         row for row in tables["mcp"].get("entries", [])
         if row.get("host") == name and row.get("enabled")
     ]
-    verified = list(profile.verified)
+    verified = []
     declared = list(profile.declared)
+    for cap in profile.verified:
+        if cap not in declared:
+            declared.append(cap)
     unknown = list(profile.unknown)
     evidence = list(profile.evidence)
+    if cli_rows:
+        cli_ev = f"{cfg_dir}/cli_registry"
+        if cli_ev not in evidence:
+            evidence.append(cli_ev)
     if any(row.get("handshake") == "VERIFIED" for row in enabled_mcps):
         if "mcp:handshake" not in verified:
             verified.append("mcp:handshake")
@@ -234,6 +244,8 @@ def adapter(name, root=None):
         compliance_level=profile.compliance_level,
         skill_dirs=profile.skill_dirs,
         subagent_format=profile.subagent_format,
+        evidence_provenance="LOCAL_INVENTORY_OVERLAY",
+        historical_verified=profile.verified,
     )
 
 

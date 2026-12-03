@@ -34,9 +34,10 @@ class AgentWorkbenchStarterTests(unittest.TestCase):
     def test_oss_layout_doctor_and_linter_pass(self):
         self.assertEqual(detect_layout(ROOT).mode, OSS_LAYOUT.mode)
         self.assertEqual(discover_repo_root(SRC / "workbench_core/cli.py"), ROOT)
-        report = lint(ROOT)
+        portable = os.environ.get("WORKBENCH_PORTABLE_CI") == "1"
+        report = lint(ROOT, portable=portable)
         self.assertEqual(report["status"], "PASS", report["errors"])
-        doc = run_doctor(ROOT)
+        doc = run_doctor(ROOT, portable=portable)
         self.assertEqual(doc["status"], "PASS", doc["lint"]["errors"])
         self.assertEqual(doc["layout"], "oss")
         self.assertIn(doc["catalog_mode"], {"OSS_STARTER_SKILLS", "OSS_WITH_LOCAL_CATALOG"})
@@ -496,3 +497,173 @@ class AgentWorkbenchStarterTests(unittest.TestCase):
             loaded = load(oss, dec["primary"], approved_roots=["skills/core"], contract=load_job)
             self.assertEqual(loaded["bytes"].decode("utf-8"), inj_payload)
             self.assertFalse((oss / "evil.txt").exists())
+
+            # V12-03 (M02): default stream=False ALSO enforces unified deadline with descendant-held pipe
+            with tempfile.TemporaryDirectory(prefix=".aw-pipe-", ignore_cleanup_errors=True) as ptd:
+                p_root = Path(ptd)
+                (p_root / "src/workbench_core").mkdir(parents=True)
+                (p_root / "config").mkdir()
+                (p_root / "skills").mkdir()
+                (p_root / "config/runtime_profiles.json").write_bytes((oss / "config/runtime_profiles.json").read_bytes())
+                (p_root / "docs").mkdir()
+
+                class ChildPipeFixture(runtimes.CodexCLIAdapter):
+                    script = ""
+
+                    def build_command(self, **kw):
+                        self._authorize(kw["write"], kw["approved"], contract=kw["contract"],
+                                        gate=kw["gate"], workspace_rel=kw["workspace_rel"])
+                        return [sys.executable, "-c", self.script]
+
+                    def _binary(self):
+                        return sys.executable
+
+                    def _prompt(self, cmd, prompt):
+                        return cmd, prompt
+
+                read_job = Job(
+                    job_id="pipe-j", objective="Read", intent="READ", project="demo-app",
+                    scope="oss", inputs=[], outputs=[], allowed_reads=["docs"], allowed_writes=[],
+                    forbidden_side_effects=[], risk="low", constraints=[], acceptance_criteria=["ok"],
+                    required_capabilities=[], approval_gates={}, integrator="lead",
+                )
+                pipe_rt = ChildPipeFixture(p_root, timeout=0.25)
+                pipe_rt.script = (
+                    "import subprocess, sys, time; "
+                    "subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(1.5)']); "
+                    "time.sleep(5)"
+                )
+                for stream_flag in (False, True):
+                    t0 = time.monotonic()
+                    with self.assertRaises(TimeoutError):
+                        pipe_rt.run("ping", cwd=p_root / "docs", contract=read_job, workspace_rel="docs", stream=stream_flag)
+                    self.assertLess(time.monotonic() - t0, 1.15, f"stream={stream_flag}")
+                pipe_rt.script = (
+                    "import sys; sys.stdin.reconfigure(encoding='utf-8'); sys.stdout.reconfigure(encoding='utf-8'); "
+                    "print('OK:' + sys.stdin.read() + ':✓'); sys.stderr.write('ERR\\n')"
+                )
+                ok_res = pipe_rt.run("xin chào", cwd=p_root / "docs", contract=read_job, workspace_rel="docs", stream=False)
+                self.assertEqual(ok_res.returncode, 0)
+                self.assertIn("OK:xin chào:✓", ok_res.stdout)
+                self.assertIn("ERR", ok_res.stderr)
+
+            # V12-01 (M11): all 4 malformed *.local.json overrides must pass portable verify_core (with real child test) and fail full
+            (oss / "tests").mkdir(exist_ok=True)
+            (oss / "tests/test_portable_child.py").write_text(
+                "import os, pathlib, sys, unittest\n"
+                "ROOT = pathlib.Path(__file__).resolve().parents[1]\n"
+                "sys.path.insert(0, str(ROOT / 'src'))\n"
+                "from workbench_core.doctor import run_doctor\n"
+                "class T(unittest.TestCase):\n"
+                "    def test_doc(self):\n"
+                "        self.assertEqual(run_doctor(ROOT, portable=os.environ.get('WORKBENCH_PORTABLE_CI')=='1')['status'], 'PASS')\n",
+                encoding="utf-8",
+            )
+            (oss / "tests/test_router_min.py").write_text("", encoding="utf-8")
+            (oss / "src/workbench_core").mkdir(parents=True, exist_ok=True)
+            for mod_name in os.listdir(SRC / "workbench_core"):
+                if mod_name.endswith(".py"):
+                    (oss / "src/workbench_core" / mod_name).write_bytes((SRC / "workbench_core" / mod_name).read_bytes())
+            for bad_name in ("cli_registry.local.json", "mcp_registry.local.json", "plugin_registry.local.json", "runtime_profiles.local.json"):
+                bad_p = oss / "config" / bad_name
+                bad_p.write_text("{broken", encoding="utf-8")
+                self.assertEqual(verify_core(oss, portable=True)["status"], "PASS", bad_name)
+                self.assertEqual(verify_core(oss, portable=False, skip_tests=True)["status"], "FAIL", bad_name)
+                bad_p.unlink()
+
+            # Valid runtime_profiles.local.json affects full doctor only
+            (oss / "config/runtime_profiles.local.json").write_bytes(json_bytes({
+                "schema_version": 1, "runtimes": {"codex": {"executable_nt": "local-codex.cmd", "executable_posix": "local-codex"}},
+            }))
+            p_doc = run_doctor(oss, portable=True, which_fn=lambda e: "/bin/" + e if "local-" in e else None)
+            f_doc = run_doctor(oss, portable=False, which_fn=lambda e: "/bin/" + e if "local-" in e else None)
+            self.assertEqual(p_doc["qa_fallback"]["selected"], "antigravity-blind-subagent")
+            self.assertEqual(f_doc["qa_fallback"]["selected"], "codex")
+            (oss / "config/runtime_profiles.local.json").unlink()
+
+            # M08 + M12: failed local CLI does not falsely prove native-invoke; missing stdio identity resets to UNTESTED
+            (oss / "config/cli_registry.local.json").write_bytes(json_bytes({
+                "schema_version": 1,
+                "entries": [{"host": "antigravity", "executable": "agy", "version": None, "version_status": "NOT_FOUND_OR_FAILED", "evidence": "missing"}],
+            }))
+            (oss / "config/mcp_registry.local.json").unlink(missing_ok=True)
+            agy = host.adapter("antigravity", root=oss)
+            self.assertIsNone(agy.version)
+            self.assertEqual(agy.evidence_provenance, "LOCAL_INVENTORY_OVERLAY")
+            self.assertEqual(agy.capability("skill:native-invoke"), "DECLARED")
+            gated = route(
+                idx_data, "inj", host="antigravity", root=oss,
+                contract=Job(
+                    job_id="j1", objective="o", intent="R", project="demo-app", scope="s",
+                    inputs=[], outputs=[], allowed_reads=[], allowed_writes=[],
+                    forbidden_side_effects=[], risk="low", constraints=[],
+                    acceptance_criteria=["ok"], required_capabilities=["skill:native-invoke"],
+                    approval_gates={}, integrator="lead",
+                ),
+            )
+            self.assertEqual(gated["status"], "NEEDS_REVIEW")
+            self.assertEqual(route(idx_data, "inj", host="antigravity", root=oss)["status"], "SELECTED")
+            agy_stdio_prior = [{
+                "host": "antigravity", "name": "gh", "type": "stdio", "source": "user_config",
+                "enabled": True, "auth_kind": "gh_cli_dynamic", "handshake": "VERIFIED",
+                "verified_at": "2026-12-01", "evidence": "old", "identity_hash": None,
+            }]
+            agy_stdio_fresh = sync_capabilities.parse_agy_mcp_list("NAME TYPE STATUS\ngh stdio Enabled\n")
+            self.assertEqual(sync_capabilities._merge_mcp_entries(agy_stdio_prior, {"antigravity": agy_stdio_fresh})[0][0]["handshake"], "UNTESTED")
+
+            # M14: real repo git-ignores both rule filenames; local rule file catches marker in tracked text
+            if (ROOT / ".git").exists():
+                for rname in ("config/private_leak_rules.json", "config/private_leak_rules.local.json"):
+                    chk = subprocess.run(["git", "-C", str(ROOT), "check-ignore", "-q", rname], check=False)
+                    self.assertEqual(chk.returncode, 0, rname)
+            local_rule = oss / "config/private_leak_rules.local.json"
+            local_rule.write_bytes(json_bytes({
+                "schema_version": 1, "oss_private_terms": ["synthetic-local-marker"], "protected_branches": [],
+            }))
+            tracked_doc = oss / "docs/local-marker-check.md"
+            tracked_doc.write_text("Synthetic marker: synthetic-local-marker\n", encoding="utf-8")
+            self.assertEqual(lint(oss, portable=False)["status"], "FAIL")
+            self.assertEqual(lint(oss, portable=True)["status"], "PASS")
+            tracked_doc.unlink()
+            local_rule.write_text("[]", encoding="utf-8")
+            self.assertEqual(lint(oss, portable=False)["status"], "FAIL")
+            for key in ("domain_terms", "oss_private_terms", "protected_branches"):
+                local_rule.write_bytes(json_bytes({"schema_version": 1, key: None}))
+                self.assertEqual(lint(oss, portable=False)["status"], "FAIL", key)
+            local_rule.unlink()
+
+            # RS-C04: atomic pair rollback failure preserves .bak + interrupted post-intent integration resumes cleanly
+            pa, pb = oss / "config/pa.json", oss / "config/pb.json"
+            pa.write_bytes(b"old1")
+            pb.write_bytes(b"old2")
+            orig_replace = catalog.os.replace
+
+            def fail_rb(src_p, dst_p):
+                if Path(dst_p) == pb or (Path(dst_p) == pa and Path(src_p).name.endswith(".bak")):
+                    raise OSError("disk error")
+                return orig_replace(src_p, dst_p)
+
+            with patch.object(catalog.os, "replace", side_effect=fail_rb):
+                with self.assertRaisesRegex(RuntimeError, "registry rollback failed"):
+                    catalog._atomic_pair_write(pa, b"new1", pb, b"new2")
+            self.assertEqual(len(list((oss / "config").glob(".pa.json.*.bak"))), 1)
+
+            store2 = orchestration.TaskStore(factory, "demo-app")
+            src2 = "work/staging/t2/res.txt"
+            store2.add(orchestration.Task(
+                project_id="demo-app", task_id="t2", objective="Obj",
+                owner="worker", integrator="lead", acceptance_criteria=("ok",), allowed_writes=(src2,),
+            ))
+            for st in ("READY", "CLAIMED", "IN_PROGRESS"):
+                store2.transition("t2", st, "worker")
+            with store2.writer("t2", "worker"):
+                store2.factory.resolve_project_path("demo-app", src2).write_bytes(b"ok2")
+            ev2 = orchestration.FileEvidence(src2, sha256(b"ok2").hexdigest())
+            store2.transition("t2", "REVIEW", "worker", evidence=(ev2,))
+            store2.transition("t2", "ACCEPTED", "lead")
+            with patch.object(orchestration.shutil, "copyfileobj", side_effect=OSError("crash")):
+                with self.assertRaises(OSError):
+                    store2.integrate("t2", "lead", {src2: "deliverables/final2.txt"})
+            with self.assertRaisesRegex(ValueError, "differs from this promotion"):
+                store2.integrate("t2", "lead", {src2: "deliverables/wrong.txt"})
+            self.assertEqual(store2.integrate("t2", "lead", {src2: "deliverables/final2.txt"}).state, "INTEGRATED")

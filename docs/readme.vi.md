@@ -14,7 +14,7 @@ Dán prompt sau cho Claude Code, Antigravity, Cursor hoặc Codex khi mở repo:
 
 - **Lõi thuần stdlib (Zero-dependency):** Mọi module trong `src/workbench_core/` dùng `100%` thư viện chuẩn Python (`dependencies = []`). *(Lưu ý: các script phụ trợ tùy chọn nằm trong `skills/third-party/*/scripts/` thuộc hệ sinh thái gốc của từng upstream skill.)*
 - **Định tuyến & Nạp Skill Kiểm Băm SHA-256 (`95` skills):** Đóng gói `3` skill lõi `AGPL-3.0` + `92` skill chọn lọc từ `14` repo chính chủ (`MIT`, `Apache-2.0`, `BSD`, `GPL-3.0`, `AGPL-3.0`), lập chỉ mục gọn nhẹ (`skills_catalog_compact.json` < 48 KB) và kiểm tra băm SHA-256 từ `skills/registry/skills_index.json`. Tuyệt đối chặn vendor `CC-BY-NC` và repo thiếu `LICENSE`.
-- **An Toàn 4 Bề Mặt (`config/harness_surfaces.json`):** Tách rõ vùng `LOCKED`, `EDITABLE`, `APPEND_ONLY`, `HUMAN_CONTROLLED`, chống symlink/junction thoát workspace.
+- **An Toàn 4 Bề Mặt (`config/harness_surfaces.json`):** Tách vùng `LOCKED`, `EDITABLE`, `APPEND_ONLY`, `HUMAN_CONTROLLED` và chặn symlink/junction (`L07` `--check-diff` là cổng kiểm cục bộ tùy chọn; CI mặc định chạy `--portable` với `L07 SKIP` minh bạch, cần branch protection nếu muốn cưỡng chế trên PR).
 - **Cổng Kiểm Chứng Một Lệnh (`verify-core`):** Chạy tuần tự `lint (L01–L08) -> validate -> doctor -> unittest`.
 - **Cách Ly Workspace & Máy Cá Nhân:** Thư mục `workspaces/<project>/` được git-ignore nên bạn có thể chạy `git init` độc lập trong từng workspace dự án con mà không làm bẩn repo gốc; file snapshot cục bộ `*.local.json` cũng được git-ignore hoàn toàn.
 - **Đồng Bộ Skill Ngoài (`skills-sync`):** Kéo thêm gói skill ngoài vào `skills/local_catalog/` (git-ignored) chỉ bằng `urllib` + `zipfile` thuần stdlib, không cần Git Submodule.
