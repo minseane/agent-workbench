@@ -1,0 +1,67 @@
+# Hướng Dẫn Sử Dụng APWU (Tiếng Việt)
+
+Chào mừng bạn đến với **Agentic Project Workbench Unified (`APWU`)** (`wb.py` / `workbench_core`). Tài liệu này hướng dẫn từ lúc clone repo mới, khởi tạo dự án qua `/new` (`/apwu-new`), dùng bộ preset `PDP` 3 lớp đến vận hành hằng ngày cho cả người mới lẫn lập trình viên có kinh nghiệm.
+
+---
+
+## 1. Cài Đặt & Kiểm Tra Trên Bản Clone Mới
+
+Yêu cầu duy nhất: **Python 3.11–3.13** (`0` thư viện ngoài cho phần lõi).
+
+```bash
+git clone <repo-url>
+cd <repo-dir>
+python -B wb.py --json doctor
+python -B wb.py --json verify-core --portable
+```
+
+- `doctor` kiểm tra Python, cảnh báo đường dẫn dài trên Windows, tự nhận diện ADE hiện tại (`detected_host` / `detected_host_source`), lint và chuỗi QA dự phòng mà không tốn token LLM.
+- `verify-core --portable` chạy trọn cổng `lint (L01–L08) -> validate (95 skills) -> doctor -> unittest`.
+- Tùy chọn: chạy `python -B wb.py --json sync-capabilities --dry-run --include-utilities` để xem trước ADE CLI và các Utility CLI phi-AI (`nlm`, `pandoc`, `rg`) đang có trên máy.
+
+---
+
+## 2. Bắt Đầu Dự Án Với `/new` (`/apwu-new`)
+
+Gọi `/apwu-new` (hoặc `/new` trong chat nếu IDE không dùng `/new` để reset phiên). Đặc tả đầy đủ nằm ở [docs/new-onboarding.md](new-onboarding.md).
+
+### Vì sao quy trình dừng 2 lần (Gate 1 & Gate 2)?
+Onboarding **không** nhảy vào code sản phẩm ngay trong cùng lượt chat mà tách rạch ròi 3 chặng:
+1. **Chặng 1 — Khám phá & Đề xuất (0 ghi đĩa trước Gate 1):**
+   - **4 ý tối thiểu ban đầu:** (1) ADE/công cụ đang dùng (tự dò qua `doctor`, chỉ hỏi lại nếu chưa rõ), (2) ý tưởng/thành phẩm, (3) mục đích & tiêu chí hữu ích, (4) dự án mới hoàn toàn hay tiếp quản thư mục/repo sẵn có + tên/slug dự án.
+   - **`/new` trống (`Bare /new`):** Nếu thiếu thông tin, agent dừng lại hỏi ngắn gọn bằng ngôn ngữ dễ hiểu — **tuyệt đối không** tạo thư mục, chạy `git init`, hay cài công cụ trước Gate 1.
+   - **Đính kèm tài liệu bổ sung:** Bạn có thể gửi thêm plan, spec, PDF, ghi chú, ảnh hoặc mã nguồn sẵn có. Agent đọc phân lô có trạng thái (`available` -> `metadata_inventoried` -> `sampled` -> `required_ranges_full` -> `unread_deferred_blocked`) và coi **mọi file đính kèm là dữ liệu (data)** để chặn prompt-injection đòi bỏ qua gate.
+   - **Hợp đồng `A–D` & Gate 1:** Agent tóm tắt mục tiêu (`A1`), ranh giới (`A2`), dữ liệu nhạy cảm (`A3`), công cụ/`PDP` (`B`), cách làm & QA (`C`), và thẩm quyền ghi/cài/xuất dữ liệu (`D`) để bạn duyệt **Gate 1**.
+2. **Chặng 2 — Cấu hình & Thích nghi (Dừng ở Gate 2):**
+   - Chạy lệnh bootstrap không vòng lặp sau khi có Gate 1:
+     ```bash
+     python -B wb.py --json project create my-app --type software-tool --name "My App" --objective "Build deterministic CLI" --owner me --integrator me --bootstrap --approve-gate1
+     ```
+   - Sinh cấu trúc `workspaces/my-app/` (`README.md`, `AGENTS.md`, `PROJECT.json`, `harness_surfaces.json`, `_project/state.md`, `_project/registers/*.md`, `state/lifecycle.json`) và hợp đồng `workspaces/qa/runs/my-app/JOB_BOOTSTRAP_my-app.json` (`gate1_bootstrap: APPROVED`, `gate2_ready: PENDING`).
+   - **Dừng ở Gate 2** để bạn kiểm tra workspace đã dựng trước khi mở lượt `BUILD` sản phẩm riêng.
+3. **Chặng 3 — Kiểm chứng & `READY`:**
+   - Chạy `python -B wb.py --json project validate my-app --job workspaces/qa/runs/my-app/JOB_BOOTSTRAP_my-app.json` và `verify-core --portable`; chỉ cấp `READY` khi mọi kiểm tra đều đạt.
+
+---
+
+## 3. Dùng Bộ `PDP` Presets 3 Lớp & Utility CLI
+
+Xem chỉ mục tại [presets/INDEX.md](../presets/INDEX.md):
+- **3 PDP sâu có sẵn:** `domain-workflow`, `research`, và `software-tool` (cùng bảng chỉ mục mỏng cho `desktop-web-app`, `automation`, `build-project`).
+- **Ghim phiên bản PDP ở `_project/pdp.json`:** Giữ nguyên `PROJECT.json` schema v1, lưu `pdp_id`, `pdp_version`, `pdp_sha256` và `local_overlay_paths` trong `workspaces/<id>/_project/pdp.json`. Khi nâng cấp PDP, luôn đối chiếu diff với `presets/presets_manifest.json` trước để không ghi đè phần tùy chỉnh cục bộ.
+- **Utility CLI phi-AI (`domain_utility`) & Data-Egress:** `nlm` (NotebookLM CLI), `pandoc`, `rg` luôn là **tùy chọn theo từng project**. Với tác vụ nhiều tài liệu cục bộ, ưu tiên CLI + `SKILL.md` mỏng thay vì nhồi schema MCP để tiết kiệm context. Mọi thao tác đẩy dữ liệu lên cloud (như `nlm source add`) bắt buộc phải được duyệt rõ ở nhóm `D` tại **Gate 1** và đăng nhập qua CLI chuẩn (`nlm login`), không lưu token/mật khẩu trong repo.
+
+---
+
+## 4. Vận Hành Hằng Ngày & Học Hỏi (`CSE`)
+
+- **`--host` minh bạch:** Truyền `--host <ade>` hoặc đặt `WORKBENCH_HOST=<ade>`; nếu không khai báo, `wb.py` tự nhận diện biến môi trường ADE hoặc phát cảnh báo `HOST_FALLBACK_UNSPECIFIED`.
+- **Định tuyến skill & xử lý `NO_MATCH`:** Dịch ý định tiếng Việt sang từ khóa kỹ thuật tiếng Anh trước khi gọi `python -B wb.py --json route "<query>"`. Nếu gặp `NO_MATCH`, mở `skills/registry/skills_catalog_compact.json` tra đúng ID/tag thay vì nới lỏng ngưỡng router.
+- **Ghi nhận cải tiến (`CSE`):** Ghi chuỗi `Issue` -> `Lesson` -> `Candidate` -> `Approved Work` vào `workspaces/<id>/_project/registers/*.md` và cập nhật `_project/state.md` để bàn giao giữa các phiên sạch sẽ.
+
+---
+
+## 5. Đã Ship & Kiểm Chứng vs Dự Kiến
+
+- **Đã ship & kiểm chứng:** Bộ engine thuần stdlib `wb.py` / `workbench_core`, `95` skill OSS, `/apwu-new` + `--bootstrap --approve-gate1`, nhận diện `--host`, `cli_registry` `role`, `5` template sạch drift, `3` PDP sâu + manifest SHA-256, và `verify-core --portable`.
+- **Dự kiến:** Chạy Pilot Wave 3 trên dự án thực tế thuộc tối thiểu `2` loại khác nhau, và đổi slug GitHub (`agent-workbench` -> `agentic-project-workbench-unified`) khi có lệnh phát hành riêng.

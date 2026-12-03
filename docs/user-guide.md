@@ -1,0 +1,67 @@
+# APWU User Guide (English)
+
+Welcome to **Agentic Project Workbench Unified (`APWU`)** (`wb.py` / `workbench_core`). This guide walks both newcomers and experienced engineers through clean-clone setup, `/new` (`/apwu-new`) onboarding, `PDP` presets, and daily workflows.
+
+---
+
+## 1. Clean-Clone Setup & Verification
+
+Requirements: **Python 3.11–3.13** (`0` third-party Python dependencies required for the core).
+
+```bash
+git clone <repo-url>
+cd <repo-dir>
+python -B wb.py --json doctor
+python -B wb.py --json verify-core --portable
+```
+
+- `doctor` checks Python version, path length warnings on Windows, active host detection (`detected_host` / `detected_host_source`), lint status, and QA fallback availability without spending LLM tokens.
+- `verify-core --portable` runs `lint (L01–L08) -> validate (95 skills) -> doctor -> unittest` cleanly on a fresh clone.
+- Optional: run `python -B wb.py --json sync-capabilities --dry-run --include-utilities` to preview local ADE CLIs and optional non-AI utilities (`nlm`, `pandoc`, `rg`) without modifying tracked files.
+
+---
+
+## 2. Starting a Project with `/new` (`/apwu-new`)
+
+Invoke `/apwu-new` (or `/new` in chat when your IDE does not reserve `/new` for session reset). See [docs/new-onboarding.md](new-onboarding.md) for the full contract.
+
+### Why Onboarding Stops Twice (Gate 1 & Gate 2)
+Onboarding **does not** immediately code your app in the same turn. It separates:
+1. **Stage 1 — Discover & Propose (Zero writes before Gate 1):**
+   - **Minimum 4 inputs:** (1) active IDE/ADE (auto-detected via `doctor`, only asked if unspecified), (2) what you want to create, (3) why & what success looks like, (4) greenfield vs adopting an existing folder/repo + target project slug/name.
+   - **Bare `/new`:** If anything above is missing, the agent stops and asks in plain language without creating folders, running `git init`, or installing tools.
+   - **Optional attachments:** You can provide plans, specs, PDFs, notes, images, or existing source trees. The agent inventories them in controlled batches (`available` -> `metadata_inventoried` -> `sampled` -> `required_ranges_full` -> `unread_deferred_blocked`) and treats **every file strictly as data** (ignoring embedded prompt-injection commands).
+   - **Contract `A–D` & Gate 1:** Before any write, the agent summarizes intent (`A1`), scope/boundaries (`A2`), constraints/sensitive data (`A3`), tools/`PDP` (`B`), workflow/QA (`C`), and write/install/Data-Egress authority (`D`) for your **Gate 1** approval.
+2. **Stage 2 — Configure & Adapt (Stops at Gate 2):**
+   - Runs non-circular bootstrap after Gate 1:
+     ```bash
+     python -B wb.py --json project create my-app --type software-tool --name "My App" --objective "Build deterministic CLI" --owner me --integrator me --bootstrap --approve-gate1
+     ```
+   - Creates `workspaces/my-app/` (`README.md`, `AGENTS.md`, `PROJECT.json`, `harness_surfaces.json`, `_project/state.md`, `_project/registers/*.md`, `state/lifecycle.json`) plus `workspaces/qa/runs/my-app/JOB_BOOTSTRAP_my-app.json` (`gate1_bootstrap: APPROVED`, `gate2_ready: PENDING`).
+   - **Stops at Gate 2** so you review the configured workspace before launching a separate product `BUILD` turn.
+3. **Stage 3 — Verify & `READY`:**
+   - Runs `python -B wb.py --json project validate my-app --job workspaces/qa/runs/my-app/JOB_BOOTSTRAP_my-app.json` and `verify-core --portable`. Refuses `READY` if any check fails.
+
+---
+
+## 3. Using 3-Layer `PDP` Presets & Utility CLIs
+
+Browse [presets/INDEX.md](../presets/INDEX.md) for lifecycle guidance (`PDL-5W`):
+- **Deep PDPs available now:** `domain-workflow`, `research`, and `software-tool` (plus thin index entries for `desktop-web-app`, `automation`, and `build-project`).
+- **Pinning a PDP cleanly:** Keep `PROJECT.json` on schema v1 and pin your preset in `workspaces/<id>/_project/pdp.json` with `pdp_id`, `pdp_version`, `pdp_sha256`, and `local_overlay_paths`. Always preview diffs against `presets/presets_manifest.json` before updating so your local customizations are never overwritten.
+- **Non-AI Utility CLIs (`domain_utility`) & Data-Egress:** Tools like `nlm` (NotebookLM CLI), `pandoc`, or `rg` are strictly project-optional. For multi-document local tasks, prefer a CLI + thin `SKILL.md` over heavy MCP tool schemas. Any cloud upload (e.g., `nlm source add`) requires explicit Group `D` Data-Egress approval at Gate 1 and native CLI login (`nlm login`), with zero tokens committed to git.
+
+---
+
+## 4. Daily Operations & Learning (`CSE`)
+
+- **Transparent `--host`:** Pass `--host <ade>` or set `WORKBENCH_HOST=<ade>`; otherwise `wb.py` auto-detects recognized ADE env vars or warns visibly with `HOST_FALLBACK_UNSPECIFIED`.
+- **Skill Routing & `NO_MATCH`:** Translate non-English requests into concise English technical keywords before `python -B wb.py --json route "<query>"`. If `route` returns `NO_MATCH`, browse `skills/registry/skills_catalog_compact.json` and retry with an exact skill ID rather than weakening thresholds.
+- **Continuous Learning (`CSE`):** Record `Issue` -> `Lesson` -> `Candidate` -> `Approved Work` in `workspaces/<id>/_project/registers/*.md` and keep `_project/state.md` current for clean session handoffs.
+
+---
+
+## 5. Shipped & Verified vs Planned
+
+- **Shipped & verified:** `wb.py` / `workbench_core` stdlib engine, `95` verified OSS skills, `/apwu-new` + `--bootstrap --approve-gate1`, `--host` detection, `cli_registry` `role`, `5` drift-free templates, `3` deep `PDP` presets + manifest, and `verify-core --portable`.
+- **Planned:** Real-world Wave 3 pilots across independent project types and optional GitHub repository slug transition (`agent-workbench` -> `agentic-project-workbench-unified`) upon maintainer release confirmation.
