@@ -5,8 +5,9 @@
 ---
 
 ## 1. One-Read Coverage & Anti-Shallow Planning Guard (`0` Extra Re-Reads)
-1. **Requirement Coverage Ledger:** During single-pass intake/reading, extract every requirement into an explicit checklist tagged `[Mandatory]`, `[Open Question]`, `[Example]`, or `[Out of Scope]`. Cross-check 1-to-1 before replying or locking any plan instead of re-reading whole source documents blindly.
-2. **Dry-Run Falsification:** Before locking a plan that touches CLIs, gates, or schemas, walk the planned command sequence on paper (*"Which real flag, lock, or read/write gate fails first end-to-end?"*) to catch shallow assumptions early.
+1. **Extract-Once Coverage Checklist:** During single-pass intake/reading of long user inputs or multi-file research packs, extract every clause into a compact checklist tagged `[Mandatory]`, `[Open Question]`, `[Example]`, or `[Out of Scope]`. Cross-check 1-to-1 before replying or locking any plan instead of re-reading full source documents blindly.
+2. **Consumer & Blast-Radius Trace:** Before locking any plan, verify 3 concrete questions on paper: (a) which active entry doc/command triggers it (`AGENTS.md`, `<branch>/AGENTS.md`, CLI flag)? (b) which downstream surfaces change (`templates/`, `export_public_starter.py`, `presets_manifest.json`, tests, `CHANGELOG.md`, `pyproject.toml`, `README`)? (c) does it overlap or conflict with any existing contract?
+3. **Dry-Run Falsification:** Before locking a plan that touches CLIs, gates, or schemas, walk the planned command sequence end-to-end (*"Which real flag, lock, or read/write gate fails first?"*) to catch shallow assumptions early.
 
 ---
 

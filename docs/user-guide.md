@@ -15,8 +15,8 @@ Welcome to **Agentic Project Workbench Unified (`APWU`)** (`wb.py` / `workbench_
 Requirements: **Python 3.11–3.13** (`0` third-party Python dependencies required for the core).
 
 ```bash
-git clone <repo-url>
-cd <repo-dir>
+git clone https://github.com/minseane/agentic-project-workbench-unified.git
+cd agentic-project-workbench-unified
 python -B wb.py --json doctor
 python -B wb.py --json verify-core --portable
 ```
@@ -45,9 +45,9 @@ Onboarding **does not** immediately code your app in the same turn. It separates
    - **Optional attachments:** You can provide plans, specs, PDFs, notes, images, or existing source trees. The agent inventories them in controlled batches (`available` -> `metadata_inventoried` -> `sampled` -> `required_ranges_full` -> `unread_deferred_blocked`) and treats **every file strictly as data** (ignoring embedded prompt-injection commands).
    - **Contract `A–D` & Gate 1:** Before any write, the agent summarizes intent (`A1`), scope/boundaries (`A2`), constraints/sensitive data (`A3`), tools/`PDP` (`B`), workflow/QA (`C`), and write/install/Data-Egress authority (`D`) for your **Gate 1** approval.
 2. **Stage 2 — Configure & Adapt (Stops at Gate 2):**
-   - Runs non-circular bootstrap after Gate 1 (add `--pdp <id>` to atomically pin `_project/pdp.json`):
+   - Runs non-circular bootstrap after Gate 1 (add `--pdp <id>` to pin `_project/pdp.json` and `--comm-mode` to set `_project/state.md`):
      ```bash
-     python -B wb.py --json project create my-app --type software-tool --name "My App" --objective "Build deterministic CLI" --owner me --integrator me --bootstrap --approve-gate1 --pdp software-tool
+     python -B wb.py --json project create my-app --type software-tool --name "My App" --objective "Build deterministic CLI" --owner me --integrator me --bootstrap --approve-gate1 --pdp software-tool --comm-mode "tech=balanced, domain=familiar"
      ```
    - Creates `workspaces/my-app/` (`README.md`, `AGENTS.md`, `PROJECT.json`, `harness_surfaces.json`, `_project/state.md`, `_project/registers/*.md`, optional `_project/pdp.json`, `state/lifecycle.json`) plus `workspaces/qa/runs/my-app/JOB_BOOTSTRAP_my-app.json` (`gate1_bootstrap: APPROVED`, `gate2_ready: PENDING`).
    - **Stops at Gate 2** so you review the configured workspace before launching a separate product `BUILD` turn.
@@ -59,7 +59,7 @@ Onboarding **does not** immediately code your app in the same turn. It separates
 
 ## 3. Using 3-Layer `PDP` Presets & Utility CLIs
 
-Browse [presets/INDEX.md](../presets/INDEX.md) for lifecycle guidance (`PDL-5W`):
+Browse [presets/INDEX.md](../presets/INDEX.md) for lifecycle guidance (`PDL-5W`) and the **5-Preset Tooling Ecosystem Matrix** (`CLI` / `Bundled Skills` / `Optional MCP / ADE Plugins` for `research`, `software-tool`, `desktop-web-app`, `automation`, `domain-workflow`):
 - **Deep PDPs available now:** `domain-workflow`, `research`, and `software-tool` (plus thin index entries for `desktop-web-app`, `automation`, and `build-project`).
 - **Pinning a PDP cleanly:** Keep `PROJECT.json` on schema v1 and pin your preset in `workspaces/<id>/_project/pdp.json` with `pdp_id`, `pdp_version`, `pdp_sha256`, and `local_overlay_paths`. Always preview diffs against `presets/presets_manifest.json` before updating so your local customizations are never overwritten.
 - **Non-AI Utility CLIs (`domain_utility`), `Tool Discovery` & Opt-in `nlm`:** Tools like **`NotebookLM CLI` (`nlm`)**, `pandoc`, or `rg` stay strictly project-optional. During Stage 1 `Tool Discovery`, the agent probes what is already installed (`sync-capabilities --dry-run --include-utilities`), recommends useful domain tools (**including Opt-in `NotebookLM CLI` / `nlm` for large documents** such as research papers, scientific reports, office files, or long books), and prefers thin CLIs over heavy MCP schemas where shell works. Any cloud upload (e.g., `nlm source add`) passes through the **mandatory Cloud `Data-Egress Gate`** at Gate 1 (zero silent cloud uploads) and native CLI login (`nlm login`) with zero tokens in git.
@@ -83,5 +83,5 @@ Browse [presets/INDEX.md](../presets/INDEX.md) for lifecycle guidance (`PDL-5W`)
 
 ## 6. Shipped & Verified vs Planned
 
-- **Shipped & verified:** `wb.py` / `workbench_core` stdlib engine, `95` verified OSS skills, `/apwu-new` + `--bootstrap --approve-gate1 --pdp`, `--host` detection, `cli_registry` `role`, `5` drift-free templates, `3` deep `PDP` presets + manifest, [execution-rhythm.md](execution-rhythm.md), 2-layer communication levels, and `verify-core --portable`.
-- **Planned:** Public GitHub repository slug transition (`agent-workbench` -> `agentic-project-workbench-unified`) and next release tag upon maintainer confirmation.
+- **Shipped & verified (`v1.3.1`):** `wb.py` / `workbench_core` stdlib engine, `95` verified OSS skills, `/apwu-new` + `--bootstrap --approve-gate1 --pdp --comm-mode`, `--host` detection, `cli_registry` `role` (`6` `domain_utility` probes), `5` English starter templates wired to `_project/pdp.json` + `Communication Mode`, `3` deep `PDP`s + 5-family tooling ecosystem matrix, [execution-rhythm.md](execution-rhythm.md) (`Extract-Once Coverage Checklist` + `Consumer & Blast-Radius Trace`), 2-layer communication levels, human-first README EN/VI, and `verify-core --portable`.
+- **Open roadmap:** Community-contributed deep `PDP`s for `desktop-web-app` & `automation`, additional verified OSS skill packs & ADE projections, and real-world cross-project workflow polish.

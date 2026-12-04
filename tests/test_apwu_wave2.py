@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from workbench_core import cli, paths
+from workbench_core import cli, paths, sync_capabilities
 from workbench_core.models import Job
 from workbench_core.projects import ProjectManifest
 
@@ -155,6 +155,64 @@ class PublicStarterApwuWave2Tests(unittest.TestCase):
                 )
             self.assertFalse((root / "workspaces/bad-pdp").exists())
             self.assertFalse((root / "workspaces/qa/runs/bad-pdp/JOB_BOOTSTRAP_bad-pdp.json").exists())
+
+    def test_w5_public_active_consumers_comm_mode_tooling_matrix_and_release_metadata(self):
+        agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
+        self.assertLessEqual(len(agents.splitlines()), 120)
+        for token in (
+            "docs/communication-protocol.md",
+            "docs/execution-rhythm.md",
+            "Extract-Once Coverage Checklist",
+            "Consumer & Blast-Radius Trace",
+            "_project/pdp.json",
+            "_project/state.md",
+        ):
+            self.assertIn(token, agents)
+
+        index_md = (ROOT / "presets/INDEX.md").read_text(encoding="utf-8")
+        for family in ("research", "software-tool", "desktop-web-app", "automation", "domain-workflow"):
+            self.assertIn(f"| `{family}` |", index_md)
+
+        util_specs = [
+            row for row in sync_capabilities.cli_probe_specs(os_name="posix", include_utilities=True)
+            if row[3] == "domain_utility"
+        ]
+        self.assertEqual({row[1] for row in util_specs}, {"nlm", "pandoc", "rg", "uv", "ffmpeg", "yt-dlp"})
+
+        changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+        self.assertIn("## [1.3.1]", changelog)
+        self.assertIn("## [1.3.0]", changelog)
+        self.assertIn('version = "1.3.1"', (ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+
+        for rel in ("README.md", "docs/readme.vi.md", "docs/user-guide.md", "docs/user-guide.vi.md"):
+            content = (ROOT / rel).read_text(encoding="utf-8")
+            self.assertNotIn("slug transition", content.lower(), rel)
+            self.assertNotIn("chờ đổi slug", content.lower(), rel)
+
+        with tempfile.TemporaryDirectory(prefix=".apwu-pub-comm-") as td:
+            root = Path(td)
+            for rel in ("config", "skills/registry", "workspaces"):
+                (root / rel).mkdir(parents=True, exist_ok=True)
+            shutil.copytree(ROOT / "templates", root / "templates")
+            shutil.copytree(ROOT / "presets", root / "presets")
+
+            def run_cli(*args):
+                with patch.object(cli, "ROOT", root):
+                    return cli.dispatch(cli.parser().parse_args(args))
+
+            _, code = run_cli(
+                "project", "create", "comm-check", "--type", "software-tool",
+                "--name", "Comm Check", "--objective", "Verify template wiring",
+                "--owner", "owner", "--integrator", "lead",
+                "--bootstrap", "--approve-gate1", "--pdp", "software-tool",
+                "--comm-mode", "tech=vibe, domain=newcomer",
+            )
+            self.assertEqual(code, 0)
+            branch_state = (root / "workspaces/comm-check/_project/state.md").read_text(encoding="utf-8")
+            branch_agents = (root / "workspaces/comm-check/AGENTS.md").read_text(encoding="utf-8")
+            self.assertIn("Communication Mode: tech=vibe, domain=newcomer", branch_state)
+            self.assertIn("_project/pdp.json", branch_agents)
+            self.assertIn("Communication Mode", branch_agents)
 
 
 if __name__ == "__main__":

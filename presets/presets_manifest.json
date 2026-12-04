@@ -4,7 +4,7 @@
       "base_project_type": "domain-workflow",
       "path": "presets/domain-workflow.md",
       "pdp_id": "domain-workflow",
-      "sha256": "9926f1107fac51269a243b84894b11b89d148bae03a46fdbf949fc72ef178185",
+      "sha256": "dd8d0657df76643cb4b69a689530f2233075071cff694e668c3f6a2ee3f83646",
       "tier": "DEEP",
       "version": "1.0.0"
     },
@@ -20,7 +20,7 @@
       "base_project_type": "software-tool",
       "path": "presets/software-tool.md",
       "pdp_id": "software-tool",
-      "sha256": "014fda8289d4f8b378b59525d1322dd31edd8c5b6967d620227c9b342b50b640",
+      "sha256": "8309df6f1200dae0b1b013e798c2d6d7a72782737d4441670ef9c49f0576b195",
       "tier": "DEEP",
       "version": "1.0.0"
     },

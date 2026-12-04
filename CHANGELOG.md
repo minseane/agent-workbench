@@ -1,7 +1,21 @@
 # Changelog
 
-All notable changes to `agent-workbench` are documented here.
+All notable changes to **Agentic Project Workbench Unified (`APWU`)** (`agentic-project-workbench-unified`, Layer-2 package `agent-workbench`) are documented here.
 Releases follow SemVer and a 3-tier cadence (same-day hotfix, QA-gated feature batch, weekly maintenance polish).
+
+## [1.3.1] - 2026-12-04
+
+### Fixed & Polished (`W5` Post-Release Audit)
+- **Active-Consumer & Template Wiring:** Linked [docs/communication-protocol.md](docs/communication-protocol.md) and [docs/execution-rhythm.md](docs/execution-rhythm.md) directly from `AGENTS.md`; added `Communication Mode` (`--comm-mode` CLI flag + `{{comm_mode}}` placeholder) into `_project/state.md` across all `5` templates, standardized branch starters in English, and wired `<branch>/AGENTS.md` to read `_project/pdp.json` and `Communication Mode`.
+- **Anti-Omission & Anti-Shallow Planning Guard:** Locked `Extract-Once Coverage Checklist` (`0` extra document re-reads) and `Consumer & Blast-Radius Trace` into `AGENTS.md` and `docs/execution-rhythm.md`.
+- **Preset Tooling Ecosystem Matrix & Utility Probes:** Added CLI / Bundled Skills / Optional MCP coverage for all `5` preset families (`research`, `software-tool`, `desktop-web-app`, `automation`, `domain-workflow`) in `presets/INDEX.md`, `presets/software-tool.md`, and `presets/domain-workflow.md` (with `presets_manifest.json` SHA-256 sync), and expanded `domain_utility` CLI probes to `nlm`, `pandoc`, `rg`, `uv`, `ffmpeg`, and `yt-dlp`.
+- **Human-First GitHub Front Page & Release Metadata:** Rewrote `README.md` and `docs/readme.vi.md` in plain language with visual 3-layer flow diagrams, real clone URL, badges, `v1.3.1` roadmap, and community contribution guide; removed outdated slug-transition notes in `docs/user-guide*.md` and bumped `pyproject.toml` to `1.3.1`.
+
+## [1.3.0] - 2026-12-04
+
+### Added & Changed
+- **Repository Branding & Onboarding (`/apwu-new`):** Launched **Agentic Project Workbench Unified (`APWU`)** (`minseane/agentic-project-workbench-unified`), 3-stage / 2-gate `/apwu-new` onboarding (`docs/new-onboarding.md`, `.agents/skills/apwu-new/`, `.opencode/commands/apwu-new.md`), non-circular `project create --bootstrap --approve-gate1 [--pdp <id>]`, transparent `--host`, and `cli_registry` `role` (`agent_runtime` / `system_base` / `domain_utility`).
+- **3-Layer `PDP` Presets & `Execution Rhythm`:** Shipped `3` deep SHA-256 verified `PDP`s (`domain-workflow`, `research`, `software-tool`) + `_project/pdp.json` pinning, `docs/execution-rhythm.md` (`Session/Wave/Stop`, `Quick/Fast/Full`, `Feasibility Probe`, `KV-Cache`, `Tried & Failed Guard`), 2-layer adaptive communication levels (`vibe | balanced | expert`), Stage 1 `Tool Discovery` (Opt-in `NotebookLM CLI` / `nlm` behind Gate 1 Cloud `Data-Egress Gate`), and EN/VI User Guides.
 
 ## [1.2.0] - 2026-12-03
 

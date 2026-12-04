@@ -24,7 +24,8 @@
 
 ---
 
-## 3. Engineering Quality & `CSE` Rules
+## 3. Recommended Tooling (`CLI` / `Skills` / `Optional MCP`) & Quality Rules
+- **Tooling Baseline:** Probe local CLIs via `sync-capabilities --dry-run --include-utilities` (`uv`, `pytest`, `git`, `gh`, `rg`, `docker`). Route bundled skills (`test-driven-development`, `codebase-design`, `cli-creator`, `poka-yoke`, `security-review`), and use optional MCPs (`github`, `context7`, `serena`) only when IDE integration or remote PR ops need them.
 - **Fail-Closed & Portability:** Validate relative paths, reject symlinks/junctions inside workspaces, wrap Windows `.cmd` tools via `cmd.exe /d /s /c` with `shell=False` and strict character checks, and sanitize environment variables before subprocess execution.
 - **`CSE` Admission Check:** Before proposing a branch helper or rule for shared reuse:
   1. Log the `Issue` -> `Lesson` -> `Candidate` progression in `_project/registers/lessons.md`.

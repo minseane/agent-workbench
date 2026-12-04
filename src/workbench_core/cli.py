@@ -164,6 +164,10 @@ def _add_project_commands(commands):
         create.add_argument(f"--{field}", required=True)
     create.add_argument("--memory-ref")
     create.add_argument("--pdp", help="Optional deep PDP preset ID to pin in _project/pdp.json")
+    create.add_argument(
+        "--comm-mode",
+        help="Optional per-project communication mode ('off' or 'tech=<vibe|balanced|expert>, domain=<newcomer|familiar|expert>')",
+    )
     create.add_argument("--job")
     create.add_argument("--gate")
     create.add_argument("--bootstrap", action="store_true",
@@ -517,7 +521,7 @@ def _project_dispatch(args):
                 with confined(ROOT, job_rel).open("xb") as stream:
                     created_job_file = True
                     stream.write(json_bytes(bootstrap_dict))
-                created = factory.create(manifest, pdp_id=args.pdp)
+                created = factory.create(manifest, pdp_id=args.pdp, comm_mode=args.comm_mode)
             except Exception:
                 if created_job_file:
                     job_target.unlink(missing_ok=True)
@@ -535,6 +539,8 @@ def _project_dispatch(args):
             }
             if args.pdp:
                 payload["pdp_pin"] = f"{projects_dir}/{manifest.project_id}/_project/pdp.json"
+            if args.comm_mode is not None:
+                payload["comm_mode"] = args.comm_mode
             return payload
         if not args.job or not args.gate:
             raise ValueError("project create requires --job and --gate (or explicit --bootstrap --approve-gate1)")
@@ -554,6 +560,7 @@ def _project_dispatch(args):
             authorize=authorize,
             pdp_id=args.pdp,
             authorize_read=(lambda path: read_parent(contract, path)) if args.pdp else None,
+            comm_mode=args.comm_mode,
         ))
 
     project_id = slug(args.project_id)

@@ -33,7 +33,21 @@ TEMPLATE_FILES = {"README.md", "AGENTS.md", "harness_surfaces.json", "_project/s
 )}
 IDENTIFIER = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}\Z")
 SLUG = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*\Z")
-_TEMPLATE_TOKEN_RE = re.compile(r"\{\{(?:project_name|project_id|skills_dir|projects_dir)\}\}")
+_TEMPLATE_TOKEN_RE = re.compile(r"\{\{(?:project_name|project_id|skills_dir|projects_dir|comm_mode)\}\}")
+COMM_MODE_DEFAULT = "tech=balanced, domain=familiar"
+_COMM_MODE_RE = re.compile(r"tech=(?:vibe|balanced|expert), domain=(?:newcomer|familiar|expert)\Z")
+
+
+def _validate_comm_mode(value):
+    if not isinstance(value, str):
+        raise ValueError("comm_mode must be a string")
+    normalized = value.strip()
+    if normalized == "off" or _COMM_MODE_RE.fullmatch(normalized):
+        return normalized
+    raise ValueError(
+        "invalid --comm-mode; expected 'off' or "
+        "'tech=<vibe|balanced|expert>, domain=<newcomer|familiar|expert>'"
+    )
 
 
 def identifier(value):
@@ -557,9 +571,18 @@ class ProjectFactory:
             raise ValueError("invalid project template")
         return template
 
-    def create(self, manifest: ProjectManifest, *, authorize=_no_authorization_required, pdp_id=None, authorize_read=None):
+    def create(
+        self,
+        manifest: ProjectManifest,
+        *,
+        authorize=_no_authorization_required,
+        pdp_id=None,
+        authorize_read=None,
+        comm_mode=None,
+    ):
         if not isinstance(manifest, ProjectManifest):
             raise ValueError("expected a ProjectManifest")
+        resolved_comm_mode = _validate_comm_mode(comm_mode) if comm_mode is not None else COMM_MODE_DEFAULT
         template = self._template(manifest.project_type)
         pdp_pin = (
             _load_pdp_pin(self.root, self.layout, pdp_id, manifest.project_type, authorize_read=authorize_read)
@@ -592,6 +615,7 @@ class ProjectFactory:
                     "{{project_id}}": manifest.project_id,
                     "{{skills_dir}}": self.layout.skills_dir,
                     "{{projects_dir}}": self.layout.projects_dir,
+                    "{{comm_mode}}": resolved_comm_mode,
                 }
                 for name, text in template["files"].items():
                     rendered = _TEMPLATE_TOKEN_RE.sub(lambda match: replacements[match.group(0)], text)

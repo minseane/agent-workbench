@@ -1,65 +1,87 @@
 # Agentic Project Workbench Unified (`APWU`)
 
-**From human intent to real-world creation.**  
-*Đọc bản tiếng Việt: [docs/readme.vi.md](docs/readme.vi.md) · User Guide: [English](docs/user-guide.md) | [Tiếng Việt](docs/user-guide.vi.md)*
+[![CI](https://github.com/minseane/agentic-project-workbench-unified/actions/workflows/ci.yml/badge.svg)](https://github.com/minseane/agentic-project-workbench-unified/actions/workflows/ci.yml)
+![Python 3.11–3.13](https://img.shields.io/badge/Python-3.11%E2%80%933.13%20stdlib-blue)
+![Dependencies: Zero](https://img.shields.io/badge/Dependencies-Zero-brightgreen)
+![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-orange)
 
-Turn raw ideas or existing folders into real, verified products using the AI assistants you already have — **zero external Python dependencies**, `AGPL-3.0`, portable across Windows, macOS, and Linux.
+**From human intent to real-world creation — safely, repeatably, and tailored to your level.**  
+*Tiếng Việt: [docs/readme.vi.md](docs/readme.vi.md) · User Guide: [English](docs/user-guide.md) | [Tiếng Việt](docs/user-guide.vi.md)*
 
-| Why APWU? | What You Actually Get |
+Most AI coding setups either dive straight into writing brittle code before agreeing on scope, drown you in developer jargon, or bloat your workspace with vendor-locked tools. **APWU** gives the AI assistants you already use (`Antigravity`, `Claude Code`, `Codex CLI`, `OpenCode`, `Cursor`, `VS Code`) a lightweight, deterministic harness with **zero external Python dependencies**.
+
+```text
+  Your Idea or Existing Folder
+        │
+        ▼  /apwu-new  (plain Q&A + Tool Discovery · ZERO disk writes yet)
+  [ Gate 1: Approve Scope, Tools & Cloud Upload Rules ]
+        │
+        ▼  Isolated Project Workspace (own state, lessons, and communication style)
+  [ Gate 2: Review Configured Workspace Before Build ]
+        │
+        ▼  Plan -> Build -> Blind QA  ──▶  Independent Final Product (zero Core lock-in)
+                                          └─ Selective proven lessons feed back via CSE
+```
+
+## Why People Use APWU
+
+| What You Care About | How APWU Delivers It |
 |---|---|
-| **Adapts deeply to YOU (`2-Layer` Leveling)** | Choose `vibe` (plain everyday words), `balanced`, or `expert` per project (`_project/state.md`) while machine-local preferences stay in `config/user_preferences.local.json` — or toggle `adaptive_level_enabled` off anytime. |
-| **Grows smarter without bloating Core (`CSE`)** | Captures verified lessons in `_project/registers/`, keeps reusable `PDP` presets separate from your local overrides (`_project/pdp.json`), and promotes shared rules only after proven multi-project reuse. |
-| **Guided `/apwu-new` with 2 Safety Stops** | Never writes files or runs silent cloud uploads before **Gate 1**; configures your workspace + tools, then stops at **Gate 2** before product `BUILD`. |
-| **Zero Vendor Lock-in & Clean Boundary** | Core (`src/`, `skills/`, `presets/`) stays modular; your **Project Branch** (`workspaces/<id>/`) isolates workspace rules; your **Final Product** ships independently. |
+| **Adapts to YOUR experience level** | Pick plain everyday language (`vibe`), practical engineering depth (`balanced`), or dense specs (`expert`) **separately for each project**. Your personal habits carry across projects while each workspace adapts as you grow — or switch adaptive leveling off anytime with `/level off`. |
+| **Self-evolving without bloat (`CSE`)** | Verified lessons from real builds stay organized inside each project's registers and versioned workflow presets, so your harness gets sharper over time without turning into a slow prompt monster or overwriting local tweaks. |
+| **Safe 2-gate start & privacy-first tools** | Bare `/apwu-new` stops and asks plainly before creating any file or running installs. During tool discovery, the assistant checks local utilities first and recommends external helpers — such as Opt-in **`NotebookLM CLI` (`nlm`)** for huge document sets — behind an explicit **Cloud Upload Gate**. |
+| **Zero lock-in & portable everywhere** | Pure Python 3.11–3.13 standard library (`wb.py` / `workbench_core`), `95` verified open-source skills, `AGPL-3.0`, and identical behavior on Windows, macOS, and Linux. Layer-2 package names stay stable so existing scripts never break. |
 
-> **Compatibility note:** Layer-1 docs use **APWU**, while Layer-2 technical identifiers (`workbench_core`, `wb.py`, `pyproject.toml`) stay unchanged so existing scripts never break.
-
-## 1-Minute Quickstart (Clean Clone)
-
-`wb.py` injects `src/` automatically on Windows, macOS, and Linux (`python3` on POSIX if `python` is absent):
+## 1-Minute Quickstart
 
 ```bash
-python -B wb.py --json doctor
+git clone https://github.com/minseane/agentic-project-workbench-unified.git
+cd agentic-project-workbench-unified
 python -B wb.py --json verify-core --portable
 ```
 
-Then ask your AI assistant inside this folder:
+*(Use `python3` on macOS/Linux if `python` points elsewhere.)* Then open the folder in your AI assistant and say:
 
-> Read `AGENTS.md` and `docs/new-onboarding.md`. Run `python -B wb.py --json doctor`, walk me through `/apwu-new` (bare stop + Stage 1 Tool Discovery + `[Recommended Default]` before Gate 1, `--bootstrap --approve-gate1`, and stop at Gate 2).
+> *"Read `AGENTS.md` and `docs/new-onboarding.md`. Help me start a new project with `/apwu-new` — ask me in plain words what I want to build, suggest safe default tools, and pause for my approval before writing any files."*
 
-## How `/new`, `PDP` Presets & Self-Evolution (`CSE`) Work
+## What You Can Build With APWU
 
-1. **Guided `/apwu-new` & Stage 1 `Tool Discovery` ([docs/new-onboarding.md](docs/new-onboarding.md)):** Collects 4 plain items (auto-detecting IDE via `doctor`), vets local + domain tools (recommending Opt-in `NotebookLM CLI` / `nlm` for large-document reading behind an explicit **Cloud Data-Egress Gate**), treats attachments strictly as data, and requires **Gate 1** + **Gate 2** before `BUILD`.
-2. **3-Layer `PDP` Presets ([presets/INDEX.md](presets/INDEX.md)):** Ships `3` deep PDPs (`domain-workflow`, `research`, `software-tool`) + thin index entries (`desktop-web-app`, `automation`, `build-project`), pinned cleanly in `_project/pdp.json` with 2-way diff preview.
-3. **Deep Personalization & Execution Rhythm ([docs/communication-protocol.md](docs/communication-protocol.md), [docs/execution-rhythm.md](docs/execution-rhythm.md)):** Pairs `Session` / `Wave` / `Stop` cadence (`Quick` / `Fast` / `Full` lanes, `KV-Cache` static-top discipline, `Tried & Failed Guard`) with per-project `vibe | balanced | expert` tone adaptation and `_project/registers/` `CSE` learning.
+1. **Software Tools & CLIs (`software-tool`):** Scaffold clean Python/Node utilities, run regression checks, and verify outputs deterministically.
+2. **Large-Document Research (`research`):** Read long PDFs, papers, or books in tracked batches with page-anchored evidence — with optional Opt-in `nlm` for cross-document synthesis when you explicitly approve cloud upload.
+3. **Multi-Stage Domain Pipelines (`domain-workflow`):** Organize complex repeatable workflows with isolated project state, rules, and acceptance gates.
+4. **Adopting an Existing Repo (`RECONFIGURE_EXISTING`):** Bring structure, lessons, and verification gates to a folder you already built without restarting from zero.
 
-## Shipped & Verified vs Planned
+## Shipped & Verified (`v1.3.1`) vs Planned Roadmap
 
-| Status | Scope |
+| Status | What Is Live Today |
 |---|---|
-| **Shipped & Verified** | Zero-dep stdlib `workbench_core` + `wb.py`, `95` verified OSS skills (`3` core + `92` third-party across `14` packs), `verify-core` (`L01–L08`, `validate`, `doctor`, `unittest`), `/apwu-new` + `--bootstrap --approve-gate1 --pdp`, transparent `--host`, `cli_registry` `role` (`domain_utility`), `5` templates, `3` deep `PDP`s, EN/VI user guides, execution rhythm spec, and 2-layer communication levels. |
-| **Planned (Next)** | Public GitHub repository slug transition (`agent-workbench` -> `agentic-project-workbench-unified`) and next release tag upon maintainer confirmation. |
-
-## Common CLI Commands & Documentation
-
-| Command | Purpose |
-|---|---|
-| `python -B wb.py --json doctor` | Zero-token environment, detected host, lint, and QA fallback check |
-| `python -B wb.py --json verify-core --portable` | Portable gate (`lint -> validate -> doctor -> unittest`, clean-clone safe) |
-| `python -B wb.py --json sync-capabilities --dry-run --include-utilities` | Preview ADE + optional `domain_utility` CLIs (`nlm`, `pandoc`, `rg`) |
-| `python -B wb.py --json project create <id> --type <type> --name "<N>" --objective "<O>" --owner <me> --integrator <me> --bootstrap --approve-gate1 [--pdp <pdp_id>]` | Create isolated branch workspace + initial `JOB` + optional `_project/pdp.json` after Gate 1 |
-| `python -B wb.py --json route "<english query>"` | Route an English query to matching active skills |
-| `python -B wb.py --json load <skill_id> --job <JOB.json>` | SHA-256 verified skill readback bounded by a `JOB` |
-
-- **Guides & Specs:** [user-guide.md](docs/user-guide.md) | [user-guide.vi.md](docs/user-guide.vi.md) · [new-onboarding.md](docs/new-onboarding.md) · [presets/INDEX.md](presets/INDEX.md) · [execution-rhythm.md](docs/execution-rhythm.md) · [communication-protocol.md](docs/communication-protocol.md) · [architecture.md](docs/architecture.md) · [extension-guide.md](docs/extension-guide.md) · [qa-funnel.md](docs/qa-funnel.md) · [AGENTS.md](AGENTS.md)
+| **Shipped & Verified (`v1.3.1`)** | Zero-dep `workbench_core` + `wb.py`, `95` verified OSS skills (`3` Core + `92` across `14` packs), `/apwu-new` 3-stage / 2-gate onboarding (`--bootstrap --approve-gate1 --pdp --comm-mode`), transparent `--host` detection, `5` clean starter templates wired to `_project/pdp.json` + `Communication Mode`, `3` deep `PDP`s + **5-family Tooling Ecosystem Matrix** ([presets/INDEX.md](presets/INDEX.md)), [docs/execution-rhythm.md](docs/execution-rhythm.md) (`Session/Wave/Stop`, `KV-Cache`, anti-omission checklist), 2-layer adaptive leveling, and `verify-core --portable` CI across Ubuntu, Windows, and macOS. |
+| **Planned (Open Roadmap)** | Deeper community-tested `PDP`s for `desktop-web-app` & `automation`, additional verified OSS skill packs & ADE command projections, and field-driven refinements from real user projects. |
 
 ## Community & Contributing
 
-Contributions are warmly welcomed — APWU is built to evolve with real-world feedback! Helpful ways to contribute include new domain `PDP` presets, verified OSS skill integrations, ADE adapters/projections, real workflow bug reports, and documentation/translation improvements. See [docs/extension-guide.md](docs/extension-guide.md) and open a focused PR or issue with clean tests (`python -B wb.py --json verify-core --portable`).
+**APWU is built to evolve through real-world community collaboration.** Because workflows, tools, and skill ecosystems grow fast across industries, outside contributions directly shape where the workbench goes next:
+- **Share new workflow presets (`PDP`s):** Contribute repeatable lifecycles for data science, design, hardware, ops, or web/mobile apps.
+- **Add verified tools & IDE projections:** Expand `SKILL.md` packs, `cli_registry` utilities, or adapters for new AI coding editors.
+- **Test, translate & report friction:** Open issues when a prompt step feels noisy, a doc is unclear, or a Windows/macOS/Linux edge case bites.
+
+See [docs/extension-guide.md](docs/extension-guide.md) and verify PRs with `python -B wb.py --json verify-core --portable`.
+
+## Essential CLI Reference & Docs
+
+| Command | What It Does |
+|---|---|
+| `python -B wb.py --json doctor` | Checks Python, active AI host, lint status, and QA fallback (uses 0 LLM tokens) |
+| `python -B wb.py --json verify-core --portable` | Runs full portability verification (`lint -> validate -> doctor -> unittest`) |
+| `python -B wb.py --json sync-capabilities --dry-run --include-utilities` | Previews detected IDE tools + optional utilities (`nlm`, `pandoc`, `rg`, `uv`, `ffmpeg`, `yt-dlp`) |
+| `python -B wb.py --json route "<english keywords>"` | Finds matching active skills from the catalog |
+| `python -B wb.py --json load <skill_id> --job <JOB.json>` | Loads a SHA-256 verified skill within `JOB` boundaries |
+
+- **Guides & Architecture:** [user-guide.md](docs/user-guide.md) | [user-guide.vi.md](docs/user-guide.vi.md) · [new-onboarding.md](docs/new-onboarding.md) · [presets/INDEX.md](presets/INDEX.md) · [execution-rhythm.md](docs/execution-rhythm.md) · [communication-protocol.md](docs/communication-protocol.md) · [architecture.md](docs/architecture.md) · [extension-guide.md](docs/extension-guide.md) · [qa-funnel.md](docs/qa-funnel.md) · [AGENTS.md](AGENTS.md) · [CHANGELOG.md](CHANGELOG.md)
 
 ## Credits & Third-Party Skills (`92` Across `14` Packs)
 
-Full summaries in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md); verbatim upstream licenses inside `skills/third-party/*/`:
+Full attributions in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md); verbatim licenses sit inside `skills/third-party/*/`:
 
 | Pack | Count | License | Upstream Repository |
 |---|---:|---|---|

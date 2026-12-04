@@ -50,3 +50,17 @@ Before updating a branch to a newer upstream PDP version:
 | `desktop-web-app` | `THIN_INDEX` | `desktop-web-app` | — *(uses base template + `NEW_ONBOARDING.md`)* | Desktop/web UI apps; deepen only when an active pilot/consumer requires it |
 | `automation` | `THIN_INDEX` | `automation` | — *(uses base template + `NEW_ONBOARDING.md`)* | Scheduled/event-driven jobs & scripts; deepen only when an active pilot/consumer requires it |
 | `build-project` | `THIN_INDEX` | `software-tool` *(default; or `desktop-web-app`)* | — *(alias route to base template + `NEW_ONBOARDING.md`)* | General greenfield product build; defaults to `software-tool` unless `desktop-web-app` is chosen at Stage 1 |
+
+---
+
+## 4. Preset Tooling Ecosystem Matrix (CLI + Bundled Skills + Optional MCP / ADE Plugins)
+
+Probe local CLIs read-only with `--include-utilities` (`sync-capabilities --dry-run --include-utilities`). Prefer **thin CLI + `SKILL.md`** over heavy MCP tool schemas where shell works; keep all third-party/cloud tools (`nlm`, Workspace MCPs) strictly **project-optional (`Opt-in`)** behind Gate 1 approval and the Cloud `Data-Egress Gate`.
+
+| Preset Family | Recommended Local / Opt-In CLIs | Bundled APWU Skills (`route` -> `load`) | Optional MCP / ADE Plugins |
+|---|---|---|---|
+| `research` | `nlm` *(Opt-in Cloud for large PDFs/books + Data-Egress Gate)*, `pandoc`, `rg`, `yt-dlp`, `ffmpeg` | `deep-reader`, `research-ops`, `critical-thinking`, `anthropic-pdf` | `markitdown`, `context7`, `basic-memory` |
+| `software-tool` | `uv`, `pytest`, `git`, `gh`, `rg`, `docker` | `test-driven-development`, `codebase-design`, `cli-creator`, `poka-yoke`, `security-review` | `github`, `context7`, `serena` |
+| `desktop-web-app` | `node`, `npm`, `gh`, `docker` | `design-review`, `devex-review`, `security-and-hardening`, `code-review` | `playwright`, `chrome-devtools` *(UI, LCP, a11y, cookie debug)* |
+| `automation` | `python`, `uv`, `gh`, `ffmpeg`, `pandoc` | `autonomous-agent-harness`, `plan-orchestrate`, `poka-yoke`, `verification-before-completion` | Google Workspace (`gdrive`, `gsheets`, `gmail`, `gcalendar` + Data-Egress Gate) |
+| `domain-workflow` | Domain stdlib helpers, `rg`, `pandoc`, `nlm` *(Opt-in Cloud for large lore/reference corpora + Data-Egress Gate)* | `domain-modeling`, `eval-harness`, `module-regression`, `grilling` | `basic-memory`, `markitdown` |

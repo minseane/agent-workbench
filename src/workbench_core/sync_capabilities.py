@@ -43,6 +43,9 @@ _UTILITY_PROBE_SPECS = (
     ("utility", "nlm.exe", "nlm", ("--version",), "domain_utility"),
     ("utility", "pandoc.exe", "pandoc", ("--version",), "domain_utility"),
     ("utility", "rg.exe", "rg", ("--version",), "domain_utility"),
+    ("utility", "uv.exe", "uv", ("--version",), "domain_utility"),
+    ("utility", "ffmpeg.exe", "ffmpeg", ("-version",), "domain_utility"),
+    ("utility", "yt-dlp.exe", "yt-dlp", ("--version",), "domain_utility"),
 )
 
 

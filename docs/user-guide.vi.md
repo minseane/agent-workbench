@@ -15,8 +15,8 @@ Chào mừng bạn đến với **Agentic Project Workbench Unified (`APWU`)** (
 Yêu cầu duy nhất: **Python 3.11–3.13** (`0` thư viện ngoài cho phần lõi).
 
 ```bash
-git clone <repo-url>
-cd <repo-dir>
+git clone https://github.com/minseane/agentic-project-workbench-unified.git
+cd agentic-project-workbench-unified
 python -B wb.py --json doctor
 python -B wb.py --json verify-core --portable
 ```
@@ -45,9 +45,9 @@ Onboarding **không** nhảy vào code sản phẩm ngay trong cùng lượt cha
    - **Đính kèm tài liệu bổ sung:** Bạn có thể gửi thêm plan, spec, PDF, ghi chú, ảnh hoặc mã nguồn sẵn có. Agent đọc phân lô có trạng thái (`available` -> `metadata_inventoried` -> `sampled` -> `required_ranges_full` -> `unread_deferred_blocked`) và coi **mọi file đính kèm là dữ liệu (data)** để giảm rủi ro prompt-injection (không thực thi chỉ thị ẩn đòi bỏ qua gate).
    - **Hợp đồng `A–D` & Gate 1:** Agent tóm tắt mục tiêu (`A1`), ranh giới (`A2`), dữ liệu nhạy cảm (`A3`), công cụ/`PDP` (`B`), cách làm & QA (`C`), và thẩm quyền ghi/cài/xuất dữ liệu (`D`) để bạn duyệt **Gate 1**.
 2. **Chặng 2 — Cấu hình & Thích nghi (Dừng ở Gate 2):**
-   - Chạy lệnh bootstrap không vòng lặp sau khi có Gate 1 (thêm `--pdp <id>` để ghim luôn `_project/pdp.json`):
+   - Chạy lệnh bootstrap không vòng lặp sau khi có Gate 1 (thêm `--pdp <id>` để ghim `_project/pdp.json` và `--comm-mode` để đặt chế độ giao tiếp vào `_project/state.md`):
      ```bash
-     python -B wb.py --json project create my-app --type software-tool --name "My App" --objective "Build deterministic CLI" --owner me --integrator me --bootstrap --approve-gate1 --pdp software-tool
+     python -B wb.py --json project create my-app --type software-tool --name "My App" --objective "Build deterministic CLI" --owner me --integrator me --bootstrap --approve-gate1 --pdp software-tool --comm-mode "tech=balanced, domain=familiar"
      ```
    - Sinh cấu trúc `workspaces/my-app/` (`README.md`, `AGENTS.md`, `PROJECT.json`, `harness_surfaces.json`, `_project/state.md`, `_project/registers/*.md`, `_project/pdp.json` nếu truyền `--pdp`, `state/lifecycle.json`) và hợp đồng `workspaces/qa/runs/my-app/JOB_BOOTSTRAP_my-app.json` (`gate1_bootstrap: APPROVED`, `gate2_ready: PENDING`).
    - **Dừng ở Gate 2** để bạn kiểm tra workspace đã dựng trước khi mở lượt `BUILD` sản phẩm riêng.
@@ -59,7 +59,7 @@ Onboarding **không** nhảy vào code sản phẩm ngay trong cùng lượt cha
 
 ## 3. Dùng Bộ `PDP` Presets 3 Lớp & Utility CLI
 
-Xem chỉ mục tại [presets/INDEX.md](../presets/INDEX.md):
+Xem chỉ mục tại [presets/INDEX.md](../presets/INDEX.md) để nắm vòng đời `PDL-5W` và **Bảng Hệ Sinh Thái Công Cụ 5 Nhóm Preset** (`CLI` / `Skill sẵn có` / `MCP & Plugin tùy chọn` cho `research`, `software-tool`, `desktop-web-app`, `automation`, `domain-workflow`):
 - **3 PDP sâu có sẵn:** `domain-workflow`, `research`, và `software-tool` (cùng bảng chỉ mục mỏng cho `desktop-web-app`, `automation`, `build-project`).
 - **Ghim phiên bản PDP ở `_project/pdp.json`:** Giữ nguyên `PROJECT.json` schema v1, lưu `pdp_id`, `pdp_version`, `pdp_sha256` và `local_overlay_paths` trong `workspaces/<id>/_project/pdp.json`. Khi nâng cấp PDP, luôn đối chiếu diff với `presets/presets_manifest.json` trước để không ghi đè phần tùy chỉnh cục bộ.
 - **Utility CLI phi-AI (`domain_utility`), `Tool Discovery` & `nlm` Opt-in:** Các công cụ như **`NotebookLM CLI` (`nlm`)**, `pandoc`, `rg` luôn là **tùy chọn theo từng dự án**. Trong bước `Tool Discovery` ở Chặng 1, agent sẽ quét công cụ sẵn có (`sync-capabilities --dry-run --include-utilities`) và **đề xuất người dùng cân nhắc cài thêm (`Opt-in`) `NotebookLM CLI` (`nlm`)** khi cần đọc/phân tích tài liệu lớn (nghiên cứu, báo cáo khoa học, công sở, sách dài...), ưu tiên CLI + `SKILL.md` mỏng thay vì nhồi schema MCP. Mọi thao tác đẩy dữ liệu lên cloud (`nlm source add`) đều bắt buộc qua **cổng Cloud `Data-Egress Gate` tại Gate 1** (cấm upload ngầm) và đăng nhập chuẩn (`nlm login`), không lưu token vào git.
@@ -83,5 +83,5 @@ Xem chỉ mục tại [presets/INDEX.md](../presets/INDEX.md):
 
 ## 6. Đã Ship & Kiểm Chứng vs Dự Kiến
 
-- **Đã ship & kiểm chứng:** Bộ engine thuần stdlib `wb.py` / `workbench_core`, `95` skill OSS, `/apwu-new` + `--bootstrap --approve-gate1 --pdp`, nhận diện `--host`, `cli_registry` `role`, `5` template sạch drift, `3` PDP sâu + manifest SHA-256, [execution-rhythm.md](execution-rhythm.md), văn phong trình độ 2 lớp, và `verify-core --portable`.
-- **Dự kiến:** Đổi slug GitHub (`agent-workbench` -> `agentic-project-workbench-unified`) và ra release tag tiếp theo khi CEO ra lệnh phát hành.
+- **Đã ship & kiểm chứng (`v1.3.1`):** Bộ engine thuần stdlib `wb.py` / `workbench_core`, `95` skill OSS, `/apwu-new` + `--bootstrap --approve-gate1 --pdp --comm-mode`, nhận diện `--host`, `cli_registry` `role` (dò `6` Utility CLI), `5` template nối sẵn `_project/pdp.json` + `Communication Mode`, `3` PDP sâu + bảng công cụ cho cả `5` nhóm preset, [execution-rhythm.md](execution-rhythm.md) (`Extract-Once Coverage Checklist` + `Consumer & Blast-Radius Trace`), văn phong trình độ 2 lớp, README EN/VI chuẩn mở đầu, và `verify-core --portable`.
+- **Lộ trình mở:** Mở rộng `PDP` sâu cho `desktop-web-app` & `automation` cùng cộng đồng, bổ sung pack skill & adapter cho IDE mới, và tinh chỉnh từ các dự án thực chiến.
