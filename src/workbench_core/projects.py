@@ -388,7 +388,7 @@ def bootstrap_job_contract(layout, manifest: "ProjectManifest", job_rel: str, *,
     """Build the initial branch-scoped JOB contract created after Gate 1 approval."""
     branch_dir = f"{layout.projects_dir}/{manifest.project_id}"
     qa_branch_dir = f"{layout.qa_runs_dir}/{manifest.project_id}"
-    allowed_reads = [job_rel, layout.branch_registry_path, branch_dir]
+    allowed_reads = [job_rel, layout.branch_registry_path, branch_dir, layout.skills_dir]
     if pdp_id is not None:
         allowed_reads.append(layout.presets_dir)
     return {
@@ -396,7 +396,7 @@ def bootstrap_job_contract(layout, manifest: "ProjectManifest", job_rel: str, *,
         "objective": manifest.objective,
         "intent": "ONBOARDING_BOOTSTRAP",
         "project": manifest.project_id,
-        "scope": "ONBOARDING_STAGE_2",
+        "scope": "onboarding-stage-2",
         "inputs": [],
         "allowed_reads": allowed_reads,
         "allowed_writes": [

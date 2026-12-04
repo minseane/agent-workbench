@@ -106,7 +106,29 @@ class PublicStarterApwuWave2Tests(unittest.TestCase):
             self.assertEqual(pin["schema_version"], 1)
             ProjectManifest.from_dict(json.loads((root / "workspaces/oss-lit/PROJECT.json").read_text(encoding="utf-8")))
             boot_job = Job.from_dict(json.loads((root / res["bootstrap_job"]).read_text(encoding="utf-8")))
+            self.assertEqual(boot_job.scope, "onboarding-stage-2")
             self.assertIn("presets", boot_job.allowed_reads)
+            self.assertIn("skills", boot_job.allowed_reads)
+            self.assertTrue(boot_job.allows("skills/third-party/obra-superpowers/verification-before-completion/SKILL.md", write=False))
+            self.assertFalse(boot_job.allows("skills/third-party/obra-superpowers/verification-before-completion/SKILL.md", write=True, gate="gate1_bootstrap"))
+
+            cp_out, cp_code = run_cli(
+                "checkpoint", "create", "--project", "oss-lit",
+                "--scope", "onboarding-stage-2",
+                "--summary", "Initial Stage 2 onboarding checkpoint",
+                "--file", "_project/pdp.json",
+                "--completed", "pinned-research-pdp",
+                "--job", res["bootstrap_job"], "--gate", "gate1_bootstrap",
+            )
+            self.assertEqual(cp_code, 0)
+            resumed, res_code = run_cli(
+                "checkpoint", "resume", "--project", "oss-lit",
+                "--scope", "onboarding-stage-2",
+                "--checkpoint", cp_out["checkpoint_id"],
+                "--job", res["bootstrap_job"],
+            )
+            self.assertEqual(res_code, 0)
+            self.assertEqual(resumed["checkpoint_id"], cp_out["checkpoint_id"])
 
             with self.assertRaisesRegex(ValueError, "targets 'research'"):
                 run_cli(
