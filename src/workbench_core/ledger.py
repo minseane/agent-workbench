@@ -82,16 +82,26 @@ def _confined_ledger_path(path, root=None):
     target = Path(path)
     if root is not None:
         base = Path(root).resolve(strict=True)
+        rel = None
         try:
             rel = target.relative_to(base).as_posix()
-        except ValueError as exc:
-            raise ValueError("ledger path escapes approved root") from exc
+        except ValueError:
+            # Handle OS path aliases of root (Windows 8.3 short paths like RUNNER~1, macOS /var -> /private/var)
+            # walking shallowest-to-deepest so a symlink loop inside root cannot spoof base.
+            for anc in reversed(target.parents):
+                try:
+                    if not (anc.is_symlink() or is_junction(anc)) and anc.exists() and os.path.samefile(anc, base):
+                        rel = target.relative_to(anc).as_posix()
+                        break
+                except OSError:
+                    continue
+        if rel is None or rel == ".":
+            raise ValueError("ledger path escapes approved root")
         return safe_path(base, rel)
-    # Without an explicit root, still reject symlinks/junctions on the ledger parent and target itself.
-    for part in (target.parent, *target.parent.parents):
-        if part.is_symlink() or is_junction(part):
-            raise ValueError("ledger path traverses symlink or junction")
-    return safe_path(target.parent, target.name)
+    # Without an explicit root, reject direct symlink/junction parent without breaking OS aliases like macOS /var.
+    if target.parent.is_symlink() or is_junction(target.parent):
+        raise ValueError("ledger path traverses symlink or junction")
+    return safe_path(target.parent.resolve(strict=True), target.name)
 
 
 def _open_regular_ledger(target, *, write=False, root=None):
