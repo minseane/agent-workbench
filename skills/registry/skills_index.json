@@ -24,6 +24,9 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {
+        "references/adr-template.md": "5358a320854825bf3bdd05da663c817dd2568cc4ee5541c2278a8e91ed01f41c"
+      },
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "01c15ed303fddebdd8fafd87c0fa4f42221e93cbfc5d381afdff29c1e7769bf6",
@@ -61,6 +64,7 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {},
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "64f57e232c3533877403703bc95b3c75df9de23f657899a306f13c703009ff57",
@@ -98,6 +102,7 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {},
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "6d79c5a080cc6ed4cc11782da08a875e208da3b13eb43d9e7574bf4879ce5541",
@@ -135,6 +140,7 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {},
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "4b3821713abe41a484bf514b9f848527ca11a1a06eb37658950b4448cdcc9de3",
@@ -170,6 +176,7 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {},
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "58e89e5812ba2e0a41ca460866e19b84f8cc8ad62f574af9c7809d63d6734990",
@@ -207,6 +214,7 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {},
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "74afde3fa6e8423bdbf43f53b24c7b4a8b441648a1ad8f23953dc6eba3378409",
@@ -252,6 +260,16 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {
+        "sections/ceo-only.md": "207a159d7a5eeed41972663cb652deb864e8173349d967e1031f5783927e4eb2",
+        "sections/ceo-phase.md": "99f621efefdae45b55ee9a25347ba951bd36e557b57ba1b1e5ff68d024b8e4c2",
+        "sections/design-phase.md": "1708d75f6f48d482f0e4ccff20ef041b20bad795343436e1f417095adaa918ec",
+        "sections/dx-phase.md": "877581e4020e229ade5f33888b3ef0b6ed41f28cf597d83660264aeaafc34dd3",
+        "sections/eng-phase.md": "41878cbfca190322abf8428c4ab6e7e29d611abb92f412fdbf7183a584bec090",
+        "sections/phase-close.md": "7f1b6da860a302c2867972f622833f06f0bf65882bc50b8a96f9170667b7df7a",
+        "sections/tasks-aggregator.md": "ebea9be705958a66691b23206aa48ab035fadccbe9024feb9b3ba86ca067ef49",
+        "sections/unattended.md": "dd0ab09013161f441e6fbfb3fe0d15d24c611524e00ec5311c542f3140ee5414"
+      },
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "8ddac3034a8eac6c37cd7223b538f9f5441e95079d778c7c8d6c89d6f7f33df9",
@@ -288,6 +306,7 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {},
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "24184740a226040e3287be789bd252ef84deaa1fd0cb787dca750e32fc506353",
@@ -324,6 +343,7 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {},
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "e61250fb1369d4300d5eb94ce3958ca1e2379d7111a98373f397f28174adabef",
@@ -360,6 +380,7 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {},
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "2200d6b883824ee22ccd5057e7dd8ec57c6088b2079ca7a0cf05c1a09da55610",
@@ -396,6 +417,7 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {},
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "c2fd6d375ab8a591af4b8704ded053f2e5672fde82af220022e7ffa135be2ed1",
@@ -432,6 +454,7 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {},
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "0ea2c5fa39eaeaa29bd56f4d20026f98bdecd306730673e4804507e7d1b71ac6",
@@ -468,6 +491,7 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {},
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "48713146f00e678005e2ecc5ff1bb1f83da4f36ef722f2e36c96ccb7f2a13de0",
@@ -504,6 +528,7 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {},
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "9a79e5501dba00d76026f91a15449d0172874d572c700ba9dfb6e9584b3b8aa2",
@@ -540,6 +565,10 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {
+        "builder-check-prompt.md": "36d51a4723d6f0a3ce5811a0ea3b3a8424f07533947e1355f5d8cb8cce40c55e",
+        "visual-companion.md": "6ffcb038b53254bd31debaa15e12dcd4ff24bd63d690e0b644ac6396701cf2e2"
+      },
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "79802941e7d0a8ddc703b5d8187348f80f0c3b21ed8b7a8e6ab99eabadd12729",
@@ -576,6 +605,7 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {},
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "050ff356f743abc485686db2939263bc69875da484168685404c3f7259900cba",
@@ -612,6 +642,9 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {
+        "references/agent-cli-patterns.md": "ac11612b780a80a97b15a5ffca23b21a182f854003911cce2363dd69b6126272"
+      },
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "c0ddab41a4183e2e8c1ede8c063c139d5326430950acc6c110fb65d93903d771",
@@ -651,6 +684,7 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {},
       "route_enabled": true,
       "routing_evidence": "config/routing_rules.json",
       "sha256": "9c921a8d88138a41401d8897ca1bb852088ab1b7b605cdd04edc13e3e8aab6dd",
@@ -687,6 +721,10 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {
+        "DEEPENING.md": "f3dd099ce99289bd213914d8ee3e2429b78309c3957ca4583f7659551b1d53c1",
+        "DESIGN-IT-TWICE.md": "c222ab5a82e0405672eb9062d62496139a08828e45d07fc5f18e4952c10fac1a"
+      },
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "2c20617f87ec8af6a434859f381b2f061a69b530444e74eb39e78bb016a6d1e2",
@@ -723,6 +761,10 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {
+        "references/evidence.md": "7e91f6bb49f010c58295c16c0f0068054693d70d29fcb694c2de6b4a9da5849e",
+        "references/profiling-protocol.md": "23902d85b5f27ca03bb309bc8ae876b26d4db9ed36052f98a2cae736fb3b25fd"
+      },
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "8e85f608fdd731ce8b1e18a2868a8a879a9df0123251e8931a08797a1931efb2",
@@ -760,6 +802,7 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {},
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "ca3aecc4025c1f6bba69f0052b6f8ff7b3b784ada64bff86eb63092494e52569",
@@ -796,6 +839,9 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {
+        "references/evaluation-framework.md": "2584d5ab6c1322c0df7a581a6f5354be052bae077e16f76ef7c772f750ef81d2"
+      },
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "0af9be7b7f837997ab127fcecf1c8a62f1ae0116e0028e04f2b5b7ec72e84f15",
@@ -832,6 +878,9 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {
+        "references/patterns.md": "da00f69e62c1f0d9fecc7c890cd9e2bfc736282dc25c60db02bf75b24c349337"
+      },
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "4e1896f641ddc99cc9cb14322606c6133b9fd520c84d3af0541e64f553c7f928",
@@ -868,6 +917,9 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {
+        "references/context-components.md": "a2deabba79769ab610ce941a6d94ed769512842a639c87ef92fc29e68c25fc33"
+      },
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "03b56e1c40edc6314b1f204498c3ba40163a32e63bdbceaeba93513ccddcaba6",
@@ -904,6 +956,9 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {
+        "references/optimization_techniques.md": "8fa1c2eaca5965d5e9bdf1823236514f83ed8cf0f6b5a21511c139ffce061bec"
+      },
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "f89cb27df4f6f517ff915c0489975eae79a26ca8649febda495b2be62d383341",
@@ -940,6 +995,7 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {},
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "1ff983b6e45385da77a890018055bef7d698399c6f10b32064511a0f252cc1cf",
@@ -976,6 +1032,11 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {
+        "references/genre-strategies.md": "1c30505a3016e666c13647bec36ed84c1201045658c454942767d3bd9c5a49bd",
+        "references/note-templates.md": "5d97021e1a5fe548e4a53537af82e55deb5c016dad10afab6b55e82c9bb5150f",
+        "references/paper-mode.md": "99d8c5703aeb887b1e86396a393e5c57de14607900615e475d5cbd46cc6bf4bf"
+      },
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "ba12792414eba77ec419e372daccc3b695c4f0c09d8040b77a50c24b3f7a46a8",
@@ -1016,6 +1077,7 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {},
       "route_enabled": true,
       "routing_evidence": "config/routing_rules.json",
       "sha256": "ca02a97ff8cd794c55a1313ab423a6a165fdf2ce59059a73e08f7cfd957b5319",
@@ -1061,6 +1123,12 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {
+        "sections/build-loop.md": "d5559321a0841e33d3fbe104ceac884db81c77a8d156b5fa0c7abe5866d69121",
+        "sections/craft-audit.md": "7ec1b6dc12397d697efd8d934ae5b73ff925fa33c9e25cfe69c1418dfa211416",
+        "sections/outside-voices.md": "a7002ba1aef953a8cf05b282d8b9639c73ed1ea6143280cb929ec4d4b06cef3b",
+        "sections/test-bootstrap.md": "653cd534cc97ee4c10c8ab3529cb70c45c12cc5ac3b8bd3d29030fc824132b76"
+      },
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "779210456d120aaf34598b141429b378229b0c701d01ec30821f4b7b0a02f6a5",
@@ -1105,6 +1173,7 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {},
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "27d12565c7784ed299a926312a4a94c18ef16d8925f57d4f709025e13534b47a",
@@ -1141,6 +1210,7 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {},
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "849198df88cdb65fd0d97236604c1fca7ff2f22d2f705f9724a800d0266b118d",
@@ -1177,6 +1247,19 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {
+        "prompts/analyst-common.md": "88801c36070be2a54a8a9a29632b01ab21db053e2e76ee49b5252a9b74ca4090",
+        "prompts/scrub-audit.md": "5cc48f05a7f81f5f7e05e0c7ceafc0fb8774bcaf75fe88dcb5c7e408026c70ad",
+        "prompts/scrub.md": "854cb3320cc5377b493cea2f72519d67983464882db68a0f408a7d0a0f040b8c",
+        "prompts/similar-session.md": "b190f713b463df2bb5ec3914647e204074d1bd50643a53159db6d13cace916c1",
+        "references/context-safety.md": "e6be2bd3495f454d4bedee9484d728d245d1fa656e11fc4ceec5693c16e4730a",
+        "references/github-issues.md": "d26ef9197b4a6ae5159ae6d11abd162bcc624d95fc7ccf508e07b68f916a1b19",
+        "references/session-discovery.md": "6d1dced083e5d978448a78df298cf515531b0eb39b2854a4a2afbffeb69a7435",
+        "templates/bundle-README.md": "2e6ddc6b106028d5ebd00a50ad93a77111d675c219ee1273cd0857869e8d51ec",
+        "templates/case.md": "597892462be83bc478536ec91f7c285f6dd25d119c560734a3a180fe8471301d",
+        "templates/issue.md": "afd21779e5de5bc5adfe2f5a50a04e44ab8d50d9ad0f829243de248d6f023eed",
+        "templates/report.md": "38295d0fd785e8608f330815c59ebd7047942002ec7085aecbed54681f56b0c1"
+      },
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "3143de8695c5a2d63e8b1675f33837578076f464deb127c2ebdd0b46fceef886",
@@ -1213,6 +1296,11 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {
+        "references/ai-prose-tells.md": "148dac51bce45195728911885d4c7713dcf297645bbb25936da568a98d80f1c0",
+        "references/diataxis-patterns.md": "b2446e67c0c851d14f3deda750a7e311d37d23336a78097d4b4f4a9dc8b81845",
+        "references/ste-rules.md": "34f6e8a2712c957ff0a25bc488edc48da2db7d8a23169e8eb7685c7e23fe8f31"
+      },
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "d04434b870347aed33f91fea731ea948a04a3e799f7f78a9f28abc4aaac680f2",
@@ -1249,6 +1337,7 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {},
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "1968923066f3b707eb01d1992cdf4c42284c3855f70253b9cd5000ff45fca13c",
@@ -1286,6 +1375,9 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {
+        "references/artifact-role-contract.md": "ea861b28882416f6028382f663a98bf4e9faa3588080eaf50a94f95c3198ae43"
+      },
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "46f1a9fb999db9dfb8eb952b495b1a83723afaadb0ee8e43b98f813bc5ba5ab0",
@@ -1321,6 +1413,7 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {},
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "bd3208905ec2a7da2948eac7b76975aaec52f14de9ba4f738ef9ba7c3585e527",
@@ -1357,6 +1450,7 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {},
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "a55e540b4544237c2d76873965869e2e6add1e7eee935324f194411eee11e096",
@@ -1393,6 +1487,7 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {},
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "88860e4d81fc3ab04b8a35b36593556f93a737aca980626f2435aa4597daf6e3",
@@ -1429,6 +1524,10 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {
+        "ADR-FORMAT.md": "944c92aa790e8fbdc9199640b170979abb8a34ba8d0fe18c2a01a63bce140ca0",
+        "GLOSSARY-FORMAT.md": "479bb4d9cae0ef5cca8fa23ffb5ed5b1b93b41490878315551ceb0c727146cb6"
+      },
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "7b925d7b1e341a2eeae33ad68a8a8c0ab889a38ddd22a7598e4c240e5a7556a3",
@@ -1465,6 +1564,9 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {
+        "references/shared/orchestration-patterns.md": "61e543d86f19f86b83074f8c1c769455c7085a2c72dd47b1da21a8c63785be4a"
+      },
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "f2f381941259630dde8163c7a1640b04b8a4675f0b25d3db3cf7e73abc4c64f8",
@@ -1502,6 +1604,7 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {},
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "3a5339a5a80099a5c9d55da9b6c8e05a690f5befc6f78d779c75dd79d818ca07",
@@ -1542,6 +1645,7 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {},
       "route_enabled": true,
       "routing_evidence": "config/routing_rules.json",
       "sha256": "a35717470c20132ddef1e4093abb12c8d22ff8b29836f2fc0a75b989d3706b8a",
@@ -1578,6 +1682,9 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {
+        "references/implementation-patterns.md": "78380a2f426f43bcae4658d6498e0953470c3398673e807d861c268d9b96b6b2"
+      },
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "91cd7f071e38dbeee15dbebd9dd549c9116affae939702f05409ed1952355f50",
@@ -1614,6 +1721,7 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {},
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "daf70c347e788917e2f9522470936dc13712bf73ffecdc58036cf97f3bad2ff1",
@@ -1651,6 +1759,7 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {},
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "116e6a80c995a84ac20243b503d16da238910af4e5285095315030b4c3756cd4",
@@ -1688,6 +1797,9 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {
+        "references/ecc-release-checklist.md": "abeda37b5364854c0b3610227d3029706d6f42ec287573397abe795f4af8a463"
+      },
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "281e19fbf138c8d7ac7379864825721aa6f6efcf4008e976a6ea34b3c96e2b54",
@@ -1724,6 +1836,7 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {},
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "7de372c13488f1ee96cc11cd8907b56b6809cc93eef776eeddd37de6b6cbe3fe",
@@ -1760,6 +1873,7 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {},
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "a146842ed93ca43d833550fa9adf02e58cb63c83fea9d4b4522995b82242d4e2",
@@ -1796,6 +1910,7 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {},
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "4cbb043950dad2ffd3662ff1a5a0b51ae676004b5cae10e3787e8ee7a4ee69d3",
@@ -1832,6 +1947,7 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {},
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "dde3d8f46d4d09dbab41358baa3e8310d7fdfcd2fbefa127153ac4f6b5ef7b16",
@@ -1872,6 +1988,7 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {},
       "route_enabled": true,
       "routing_evidence": "config/routing_rules.json",
       "sha256": "1993a473cec40ac85d081c112cdffdc63ec3267c2e412055ad09e013a2f623d1",
@@ -1909,6 +2026,7 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {},
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "81215cd5f7108137b84e0aa72d553630e19782035e5d96890beaa270fc2489c9",
@@ -1946,6 +2064,7 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {},
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "fc5c19666eee0c4949e429fe012c81c47f932da4e736aa7d70463a3a3f7d632b",
@@ -1981,6 +2100,13 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {
+        "reference/evaluation.md": "8c99479f8a2d22a636c38e274537aac3610879e26f34e0709825077c4576f427",
+        "reference/mcp_best_practices.md": "80fb4369a349447cf18ecdd7494fe7938b6065377e9f08c077cec411093a3007",
+        "reference/node_mcp_server.md": "ee3c95d812e450f6168b734390d0c9ef6f8ebeef041d73a122c972dfbd4d476a",
+        "reference/node_mcp_server_v2.md": "49b2fe48f33910b743ae3a56353fffa5d5f252f531053f24f2da4e5914c0d3aa",
+        "reference/python_mcp_server.md": "2da52f77e675191014ca2e146a4b95aa04d0ca7dd7e2b100322df15ade685e80"
+      },
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "31e21937c2ea4b48d29e0540bdfd0eb1b71a4e9459a74b13d095ab0fc7a9b4cc",
@@ -2018,6 +2144,7 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {},
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "64c5d50329dce8aff649829bd044ada023989489c8570049e86bc107d657d209",
@@ -2054,6 +2181,9 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {
+        "references/frameworks.md": "9bdfc21927dba6390c8ca38b13b32601c2936a30e6821beff8466ad95e3beb76"
+      },
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "786ff9345eb49f1d8e1bc5183e437a6d882f15b50bdb2ce0055a9d54390a3ce2",
@@ -2096,6 +2226,7 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {},
       "route_enabled": true,
       "routing_evidence": "config/routing_rules.json",
       "sha256": "0ee9356f9305eb8ceec671753700a0a7a438c76dca9983ed87c66be0b5681b64",
@@ -2139,6 +2270,9 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {
+        "sections/review-sections.md": "2981970c8ad0df383f13861e7f76552587275e53ebce93462db300b5ef1899ac"
+      },
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "d9c78d4028d73b97f6f91b452684b261ce85060ab921d51cfb3b7b899b0f56af",
@@ -2183,6 +2317,9 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {
+        "sections/review-sections.md": "249546693c1e75d53bd88709987aa25e1c06905b96d6c3135d58f57f24c33485"
+      },
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "e9d183916e4673732b19f649f6ba23a0c6e29356cf16b814cf141a57c2aaf290",
@@ -2224,6 +2361,7 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {},
       "route_enabled": true,
       "routing_evidence": "config/routing_rules.json",
       "sha256": "df127a46f7b5db2608f00da04d0cdfe5ed4a075ecc7e2876189e1de26c99d4fe",
@@ -2260,6 +2398,9 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {
+        "references/shared/definition-of-done.md": "d1c75d2ae65d2c7a9cd01f93fa8de63e00e75f2fe5d08be224d576157054dcee"
+      },
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "79a81f25f4e32ad94fb654e6fa85f63cc69455f1ff2edc8704647d4e0d6c23e1",
@@ -2296,6 +2437,12 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {
+        "references/hazard-catalog.md": "e9c2f68a92646a9fdf1b2e8a557809d09b940d4c84c30b82dc1ed602099716d5",
+        "references/lang-python.md": "329378e1263373ec2fc329f89c73714f31a8719758835f77429995f6858c9e98",
+        "references/lang-rust-go.md": "86eacc8ca0c56cc2630e20b0cf832f0a741719b918d4e9830ffe372f4b5cda9b",
+        "references/lang-typescript.md": "eadede5e2cd56820a792be23c1e17efb804cd9e5014381e9654035fefb56ac15"
+      },
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "fac4308b0fc01423005a97b097c8ac6203fb19e7c0711db565adf7ae86e32dd0",
@@ -2332,6 +2479,12 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {
+        "references/diagnosis.md": "d2f705e3d7cc02ca0c84570b955915cb879c70967e25d75e6a69556285fd51cb",
+        "references/framing.md": "e0aeb7f55bdb621bab829b13d2ae0e63624832ef466b15a18cbbabae64db7d29",
+        "references/planning.md": "d39c641a7b2b79a10c9d5a4931fbfd119a26a3c5d1a382c51c27f1219cacbade",
+        "references/solve-decide.md": "ba543b8d8db6e47b57362b60197b051ae526f36f61de18d360a9eb99f6b27c3e"
+      },
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "562e5234896f9efc7774726e8fb94a07ccfd672549923770659230e8d91209e2",
@@ -2368,6 +2521,10 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {
+        "references/case-studies.md": "243ee1adc820f6fef822334dd747dad6069cb22fee6f8e285bad1c8e5309357f",
+        "references/pipeline-patterns.md": "d27c755a0e8dcca6d2c92ff7260a0a884f5fe76fef0d492de6b8eecf8cc4619a"
+      },
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "acfeda3048cf6213be2d0c4699c1884914a1a044ca2707094483ca6423d17a11",
@@ -2405,6 +2562,7 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {},
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "61e3149493729d95bf7ff44723c359287df2c0fd2417e9137506dbde6fa0c369",
@@ -2442,6 +2600,7 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {},
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "79e149c2ee2837b6a72961224f42f41c674ddbdd9599beaa11b635b63f9ea2be",
@@ -2478,9 +2637,10 @@
         "CORE",
         "GENERAL"
       ],
+      "reference_hashes": {},
       "route_enabled": true,
       "routing_evidence": null,
-      "sha256": "5a4a220c7a3e97d8cfc8d5cbbc3ce9ee3133eb2ef62b4090254a032c04f83f38",
+      "sha256": "c919e8e3d9d09ef6f66f84ceafc49e90290cd141f5f103ac108bc67f77964cf4",
       "source": {
         "license": "AGPL-3.0",
         "type": "core",
@@ -2513,6 +2673,7 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {},
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "922248abeebb8374b232fae47a2556094c6773ca88c5c1283ef34b847b26ed18",
@@ -2549,6 +2710,7 @@
         "CORE",
         "GENERAL"
       ],
+      "reference_hashes": {},
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "9d38deef45f335361f51a6ff5c8c5affc5aa0f1903396f7f36c68e9861c9c0d9",
@@ -2587,6 +2749,9 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {
+        "code-reviewer.md": "82e370be6b3447523816286195571e4216ba56ba1ad6ad0e87862294c4c78dcb"
+      },
       "route_enabled": true,
       "routing_evidence": "config/routing_rules.json",
       "sha256": "472f55effd0cd832d56f07a4ed62416773160bc6c684bffe97a977a794af8426",
@@ -2626,6 +2791,7 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {},
       "route_enabled": true,
       "routing_evidence": "config/routing_rules.json",
       "sha256": "1f629e18ab899412683bc6a1c4efb4339999e27c2fdac328f26ee10a8c031d33",
@@ -2663,6 +2829,7 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {},
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "114d0e5480ce3ad263316c639ce0c401396e1d9fbec3cf15b3c962ae16f376db",
@@ -2700,6 +2867,7 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {},
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "76835db48dd910061d2e4271b1151793d2fddbabeb2d2866eed068b3580c55d5",
@@ -2736,6 +2904,10 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {
+        "references/hardening-patterns.md": "873ee9a5a7471c09e828923975acb5f2acde3ccabbe53f6d68380e3f8c7508a5",
+        "references/shared/security-checklist.md": "594615c28ae13b90c53bf723aa5d43fd96dc2f0e707b3f56727dc91243a2815a"
+      },
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "61eb8050566ffab5ab0f891c247cacae615f685b83f0d9e02283561761ea692b",
@@ -2775,6 +2947,13 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {
+        "ATTACK-CLASSES.md": "3ee4f00c6e8c9dcf6dd02dd5ac2a4ceb322e2085f3e9fbe79cf0c6330bc7ef83",
+        "HUNTING.md": "71c121decea1322c47c718f6e110f1a892980bb4266bd7ac55ef043a213ade09",
+        "RECONNAISSANCE.md": "02ca887aca84de8ae137f1891bd2f0a54f28d3fa6da92a27f54734382b3381a2",
+        "SKILL.md": "5e3e96a1e438d8f35fef0a1e38f02d4f00e2bdf910401b7dfe00e6779c6dac85",
+        "VALIDATION-AND-REPORTING.md": "b892470cb89bb31f33403e050d4bdfbe2cdaef940ade1496fa65e32b2e129449"
+      },
       "route_enabled": true,
       "routing_evidence": "config/routing_rules.json",
       "sha256": "5e3e96a1e438d8f35fef0a1e38f02d4f00e2bdf910401b7dfe00e6779c6dac85",
@@ -2815,6 +2994,7 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {},
       "route_enabled": true,
       "routing_evidence": "config/routing_rules.json",
       "sha256": "58fe0f172e73c3f870cb2e65b9dc171316643808e95e8c1a2b6ea59fc3291760",
@@ -2851,6 +3031,9 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {
+        "references/loop-design-evidence.md": "d68c7b33fa01466ec98f99b4cedc7c48ee8489ce1fe74045a8cd46fef717d255"
+      },
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "de088dd42e92de999da54c6d1a17bed7daf3404688888482735deaa4f482d846",
@@ -2887,6 +3070,10 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {
+        "references/evidence.md": "d5307b96aec0161dcb433d9bb1a975fcc911e09b9f046723f33d9d96964fb087",
+        "references/harness-protocol.md": "029484e7b1a695017f65b6125a5f231a3e27156aae9865b16a26079ad8794b2c"
+      },
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "49104f9b93e4885cb4e9179877d0c1a0b21214cf508b3a446e5d9f01ac049a0f",
@@ -2924,6 +3111,7 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {},
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "d511dd504b53a284d523174697428687cc3c09de552a75f6c61a213dc60d3442",
@@ -2960,6 +3148,9 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {
+        "references/scars.md": "a0143534676dfec8dde67265905fe25bb42392743f07177d8527adae4741dc44"
+      },
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "d85b2b0c472748efa2fe8f99b80f9f53f4e477e6776ce5f6ac00ecd55c03ae69",
@@ -2996,6 +3187,17 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {
+        "implementer-prompt.md": "81dd9d5a3fb0b09b96b5829f03b9796842f3199ef7591d1ba1c2db2a515f64d0",
+        "references/batching.md": "b54dc7e23dbfb90db89bcb2fb3af591aabf6a271a165fbc0da4c6f9439980eac",
+        "references/cannot-verify.md": "e698713a15e0eabf1a2ab26ffe1bb04bf70c9d6d2e2060d44a0f9a1bdd4408bf",
+        "references/final-review.md": "6c9e12093e46c4ad0a203bc07709c17e3470f855f1b78e55c5e7b722a012a32c",
+        "references/fix-loop.md": "1938ce707915efc44021e563ebc29666329e20ad861b6c50b89f305b8f4e8d8b",
+        "references/handling-reports.md": "8f759cdd4936220c38aab05b6d6c48c6df8ac8f146b0f37a6d2facbf87133c67",
+        "references/preflight.md": "3ea21c5fc1af1a190ac8a9d19ceb0849b47bf2ffe27b87dffcc21b6a0539776c",
+        "references/resuming.md": "ff6e38bde2276faa2a7e93513086caded0ea10edbf2ec7f349a7e3b0d7c668c4",
+        "task-reviewer-prompt.md": "61a04c2fb29907887d8babee1594f5e35ae26d461e7e584f5b7c283215165e08"
+      },
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "1baf70e307bde682c462513c86116333f1f066168c6710f45145bf5f0b00828d",
@@ -3032,6 +3234,11 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {
+        "condition-based-waiting.md": "e89fec8400d6cd50f43407cec9fab50976ba4d55d0ec2eb51c0bd68036b54c26",
+        "defense-in-depth.md": "1e175fb86fc357e58c6aebf5441e481e1b7868b4380c0456b63a17eefbd18ba7",
+        "root-cause-tracing.md": "75b933b6a8c40bdb2031b10f21654395b56ec6ab6bc7b018c18d3fe57aeb7fb8"
+      },
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "0d601a7932035f60d65058277339b1cb8f2bdcc4380a0fdbe0b9e7aee371de01",
@@ -3068,6 +3275,9 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {
+        "writing-good-tests.md": "51471c853306ff92ca8bb41dcaea05f31c0e46b03651f8f3c99754b7172f4ae1"
+      },
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "ce92d15fd0a06e472f0c32d930c3da711470a229fb4de16b93c786a4a7db84fe",
@@ -3104,6 +3314,7 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {},
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "b5eb929842ee0e93d867c5e906d183d350f2f2d149eaeaa86967d94d8eda1d3b",
@@ -3144,6 +3355,7 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {},
       "route_enabled": true,
       "routing_evidence": "config/routing_rules.json",
       "sha256": "43ad9cf318e5e7d3d1fa360253a37021796dc87a0c2e595ad262661a10f85088",
@@ -3180,6 +3392,7 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {},
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "56ec23c5b2782785d4e65bff9e315b6d3aeb4ef977c174a219e99489fada1995",
@@ -3216,6 +3429,10 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {
+        "AGENT-BRIEF.md": "7f5f87fed3033df1b06e083c480f3e847b1fbb0647746b8a4c6a50f9f26ef44f",
+        "OUT-OF-SCOPE.md": "1fbf9b432130c6380aa65813b55553cfda150309b27c595e183f8e335b8a190d"
+      },
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "917b0baf74be583e74f110857ed45df2766617f75c00baf61fd136d7af515edf",
@@ -3252,6 +3469,7 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {},
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "1972bc1f7beb8610023ecef4fe52c9016669df6fde324fedf76da04cfa6ee8d2",
@@ -3288,6 +3506,14 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {
+        "references/antigravity-tools.md": "4880f6de3da4e32f9659ebe7a72b9e0ebfff04e028c2ed96173f86d0387a04c0",
+        "references/claude-code-tools.md": "21479a3fee27448cab8748a3b5687e53bb257883bda9c070426f9a1ab5cebf1b",
+        "references/codex-tools.md": "1a38ad9b188c393052f58d95657a1c35ea6aafc8b5a27f198f3922912f70bbe7",
+        "references/hermes-tools.md": "e2185c976a3c87503910e05e2aea58cc89bc8e569bb624b93df9958ac47a9190",
+        "references/muse-tools.md": "5a1da5c575fe18456ca71cd47ebfd8a38c745f8d82a67fe64d5b83080000eeb3",
+        "references/pi-tools.md": "703dbc83d23ecab9c6f388460c38abc482e9dee2fe6772a8c7a255152ad3a4d5"
+      },
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "82c5c8866ad7f5dd4440ce66bd7806ba48a2f13771beae5cf112e53f08fe36ba",
@@ -3331,6 +3557,7 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {},
       "route_enabled": true,
       "routing_evidence": "config/routing_rules.json",
       "sha256": "fb0d15d43a9601f1c488acc06555f6d044a88c7d7bf0d7e7f77095dcbefd72b4",
@@ -3367,6 +3594,7 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {},
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "0c9fa96791aebf3b7d654cf35c6aadde97d81f57c17b07d13b27c14d9c46561f",
@@ -3403,9 +3631,12 @@
         "CORE",
         "GENERAL"
       ],
+      "reference_hashes": {
+        "SKILL.md": "45dd57caad130cbeec0527d265cfd10c8a9a3c5c8d54765171391fde2a1c5272"
+      },
       "route_enabled": true,
       "routing_evidence": null,
-      "sha256": "3123ed60a2ae29355747994094bfc49283b7bb21335bdf9398f637e0e4544867",
+      "sha256": "45dd57caad130cbeec0527d265cfd10c8a9a3c5c8d54765171391fde2a1c5272",
       "source": {
         "license": "AGPL-3.0",
         "type": "core",
@@ -3438,6 +3669,9 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {
+        "SKILL-MECHANICS.md": "c768e6307c7c10728c401c213f2c4ba71c542127eeb7ad2956aabd15a0fa0059"
+      },
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "551adca942227b44192edba88acd4e8db911f0121ce58ad16944ccf6a896a74a",
@@ -3478,6 +3712,7 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {},
       "route_enabled": true,
       "routing_evidence": "config/routing_rules.json",
       "sha256": "7a76ce259390ac0766a70c5048108cf28d3200c6949ce3a70b9b737906fb8e7d",
@@ -3514,6 +3749,12 @@
       "project_scopes": [
         "GENERAL"
       ],
+      "reference_hashes": {
+        "references/bulletproofing.md": "9397023e6bc85b556a57f3097371363bf03e28e755c57f403f470bcda90e0a23",
+        "references/discovery.md": "c6bbc74af3be90f693f7cbc986af6fa94e8df75f65109b52e96032587f5b92af",
+        "references/flowcharts.md": "8b1f542391f274f0d33f3457ac099a3d317d6877eaa3b8d3b1ebef151b55fda7",
+        "references/testing-skills-with-subagents.md": "ed8a6862c085900135962390530d9dc7637ad6d650b4324ce3b051287a5c3f22"
+      },
       "route_enabled": true,
       "routing_evidence": null,
       "sha256": "0a49c16b336130f40ccaeec714cd5116d0a8e96c5472663a4393d3d87ce8de2d",

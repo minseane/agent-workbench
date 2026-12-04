@@ -40,7 +40,14 @@ cd agentic-project-workbench-unified
 python -B wb.py --json verify-core --portable
 ```
 
-*(Trên macOS/Linux dùng `python3` nếu máy chưa gắn lệnh `python`.)* Sau đó mở thư mục này trong AI assistant của bạn và nhắn tự nhiên:
+*(Trên macOS/Linux dùng `python3` nếu máy chưa gắn lệnh `python`.)* Sau đó mở thư mục này trong AI assistant của bạn và kích hoạt onboarding đúng theo ADE:
+
+| Host ADE / CLI | Lệnh kích hoạt Onboarding |
+|---|---|
+| **Antigravity IDE / OpenCode / Claude Code** | `/apwu-new` (hoặc chat tự nhiên) |
+| **Codex CLI** | `$apwu-new` (vì `/` dành cho lệnh built-in CLI) hoặc chat tự nhiên |
+| **Cursor** | `@apwu-new` / `@docs/new-onboarding.md` (hoặc `/apwu-new` nếu cấu hình) hoặc chat tự nhiên |
+| **Phổ quát (mọi ADE)** | Chat tự nhiên: *"Đọc `AGENTS.md` và `docs/new-onboarding.md`, bắt đầu APWU onboarding"* |
 
 > *"Đọc `AGENTS.md` và `docs/new-onboarding.md`. Giúp tôi khởi tạo dự án mới bằng `/apwu-new` — hỏi tôi bằng ngôn ngữ dễ hiểu xem tôi định làm gì, gợi ý công cụ phù hợp kèm mặc định an toàn, và dừng xin duyệt trước khi tạo file."*
 

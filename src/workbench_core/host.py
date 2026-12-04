@@ -7,6 +7,7 @@ must not gate Core's ability to select and read a catalogue Skill.
 from dataclasses import dataclass
 
 from datetime import date, datetime
+import json
 import os
 from pathlib import Path
 import re
@@ -199,14 +200,14 @@ def resolve_host(explicit_host=None, *, env=None):
     """Resolve active ADE host transparently without silent unspecified defaults."""
     if explicit_host is not None:
         if explicit_host not in ADAPTERS:
-            raise ValueError(f"unsupported host: {explicit_host!r}")
+            raise ValueError(f"unsupported host value (expected one of {sorted(ADAPTERS)})")
         return explicit_host, "EXPLICIT_CLI"
     environ = os.environ if env is None else env
     raw_env_host = environ.get("WORKBENCH_HOST")
     if raw_env_host is not None and raw_env_host.strip():
         normalized = raw_env_host.strip().casefold()
         if normalized not in ADAPTERS:
-            raise ValueError(f"invalid WORKBENCH_HOST: {raw_env_host!r}")
+            raise ValueError(f"invalid WORKBENCH_HOST environment value (expected one of {sorted(ADAPTERS)})")
         return normalized, "ENV_WORKBENCH_HOST"
     for host_id, keys in _ENV_HOST_MARKERS:
         if any(str(environ.get(key, "")).strip() for key in keys):
@@ -298,137 +299,193 @@ def _valid_iso_date(value):
     return True
 
 
+def _validate_table_container(table, kind, rel_path=None):
+    prefix = f"{rel_path}: " if rel_path else ""
+    if not isinstance(table, dict):
+        raise ValueError(f"{prefix}{kind}_registry must be a JSON object")
+    entries = table.get("entries")
+    if not isinstance(entries, list):
+        raise ValueError(f"{prefix}{kind}_registry 'entries' must be a JSON array")
+    for idx, entry in enumerate(entries):
+        if not isinstance(entry, dict):
+            raise ValueError(f"{prefix}{kind}_registry entries[{idx}] must be a JSON object")
+
+
 def _validate_mcp_table(table):
+    _validate_table_container(table, "mcp")
     version = table.get("schema_version")
-    if version not in {1, 2}:
+    if type(version) is not int or version not in {1, 2}:
         raise ValueError("unsupported mcp_registry schema_version")
     seen = set()
     computed = {}
-    for entry in table["entries"]:
+    for idx, entry in enumerate(table["entries"]):
         host = entry.get("host")
         name = entry.get("name")
         if not isinstance(host, str) or not host or not isinstance(name, str) or not name:
-            raise ValueError("mcp entry requires non-empty host and name")
-        key = (host.casefold(), name.casefold())
-        if key in seen:
-            raise ValueError(f"duplicate mcp identity: {host}:{name}")
-        seen.add(key)
-        enabled = entry.get("enabled")
-        if type(enabled) is not bool:
-            raise ValueError(f"mcp enabled must be boolean: {host}:{name}")
-        if entry.get("type") not in MCP_TYPES:
-            raise ValueError(f"invalid mcp transport type {entry.get('type')!r}: {host}:{name}")
-        handshake = entry.get("handshake")
-        if handshake not in MCP_HANDSHAKES:
-            raise ValueError("unexpected handshake claim in snapshot")
-        if enabled is False and handshake in {"VERIFIED", "PROTOCOL_OK"}:
-            raise ValueError(f"disabled mcp cannot claim {handshake}: {host}:{name}")
+            raise ValueError(f"entries[{idx}]: mcp entry requires non-empty host and name")
         evidence = entry.get("evidence")
         for text in (name, evidence):
             if isinstance(text, str) and SENSITIVE.search(text):
-                raise ValueError("sensitive token-like text rejected in mcp inventory")
-        if "identity_hash" in entry and entry["identity_hash"] is not None:
-            id_hash = entry["identity_hash"]
-            if not isinstance(id_hash, str) or not _SHA256_HEX_RE.fullmatch(id_hash):
-                raise ValueError(f"invalid mcp identity_hash: {host}:{name}")
-        if version >= 2:
-            if entry.get("source") not in MCP_SOURCES:
-                raise ValueError(f"invalid mcp source: {host}:{name}")
-            if "verified_at" not in entry or "evidence" not in entry:
-                raise ValueError(f"mcp v2 entry requires verified_at and evidence keys: {host}:{name}")
-            verified_at = entry["verified_at"]
-            if verified_at is not None and not _valid_iso_date(verified_at):
-                raise ValueError(f"invalid verified_at date: {host}:{name}")
-            if evidence is not None and (not isinstance(evidence, str) or not evidence.strip()):
-                raise ValueError(f"invalid evidence string: {host}:{name}")
-            if handshake in {"PROTOCOL_OK", "VERIFIED", "FAILED"} and (not verified_at or not evidence):
-                raise ValueError(f"mcp handshake {handshake} requires verified_at and evidence: {host}:{name}")
-        bucket = computed.setdefault(host, {"configured": 0, "enabled": 0, "disabled": 0})
-        bucket["configured"] += 1
-        bucket["enabled" if enabled else "disabled"] += 1
-    if table.get("totals") != computed:
-        raise ValueError("mcp totals do not reconcile with entries")
-
-
-def _validate_plugin_table(table):
-    if table.get("schema_version") != 1:
-        raise ValueError("unsupported plugin_registry schema_version")
-    seen = set()
-    computed = {}
-    for entry in table["entries"]:
-        host = entry.get("host")
-        name = entry.get("name")
-        if not isinstance(host, str) or not host or not isinstance(name, str) or not name:
-            raise ValueError("plugin entry requires non-empty host and name")
+                raise ValueError(f"entries[{idx}]: sensitive token-like text rejected in mcp inventory")
         key = (host.casefold(), name.casefold())
         if key in seen:
-            raise ValueError(f"duplicate plugin identity: {host}:{name}")
+            raise ValueError(f"entries[{idx}]: duplicate mcp identity")
         seen.add(key)
         enabled = entry.get("enabled")
         if type(enabled) is not bool:
-            raise ValueError(f"plugin enabled must be boolean: {host}:{name}")
+            raise ValueError(f"entries[{idx}]: mcp enabled must be boolean")
+        transport_type = entry.get("type")
+        if not isinstance(transport_type, str) or transport_type not in MCP_TYPES:
+            raise ValueError(f"entries[{idx}]: invalid mcp transport type")
+        handshake = entry.get("handshake")
+        if not isinstance(handshake, str) or handshake not in MCP_HANDSHAKES:
+            raise ValueError(f"entries[{idx}]: unexpected handshake claim in snapshot")
+        if enabled is False and handshake in {"VERIFIED", "PROTOCOL_OK"}:
+            raise ValueError(f"entries[{idx}]: disabled mcp cannot claim verified handshake")
+        if "identity_hash" in entry and entry["identity_hash"] is not None:
+            id_hash = entry["identity_hash"]
+            if not isinstance(id_hash, str) or not _SHA256_HEX_RE.fullmatch(id_hash):
+                raise ValueError(f"entries[{idx}]: invalid mcp identity_hash")
+        if version >= 2:
+            source = entry.get("source")
+            if not isinstance(source, str) or source not in MCP_SOURCES:
+                raise ValueError(f"entries[{idx}]: invalid mcp source")
+            if "verified_at" not in entry or "evidence" not in entry:
+                raise ValueError(f"entries[{idx}]: mcp v2 entry requires verified_at and evidence keys")
+            verified_at = entry["verified_at"]
+            if verified_at is not None and not _valid_iso_date(verified_at):
+                raise ValueError(f"entries[{idx}]: invalid verified_at date")
+            if evidence is not None and (not isinstance(evidence, str) or not evidence.strip()):
+                raise ValueError(f"entries[{idx}]: invalid evidence string")
+            if handshake in {"PROTOCOL_OK", "VERIFIED", "FAILED"} and (not verified_at or not evidence):
+                raise ValueError(f"entries[{idx}]: mcp handshake requires verified_at and evidence")
+        bucket = computed.setdefault(host, {"configured": 0, "enabled": 0, "disabled": 0})
+        bucket["configured"] += 1
+        bucket["enabled" if enabled else "disabled"] += 1
+    totals = table.get("totals")
+    if not isinstance(totals, dict) or set(totals) != set(computed):
+        raise ValueError("mcp totals do not reconcile with entries")
+    for host_key, counts in computed.items():
+        host_totals = totals.get(host_key)
+        if not isinstance(host_totals, dict) or set(host_totals) != set(counts):
+            raise ValueError("mcp totals do not reconcile with entries")
+        for field_name, expected_val in counts.items():
+            actual_val = host_totals.get(field_name)
+            if type(actual_val) is not int or actual_val != expected_val:
+                raise ValueError("mcp totals do not reconcile with entries")
+
+
+def _validate_plugin_table(table):
+    _validate_table_container(table, "plugin")
+    version = table.get("schema_version")
+    if type(version) is not int or version != 1:
+        raise ValueError("unsupported plugin_registry schema_version")
+    seen = set()
+    computed = {}
+    for idx, entry in enumerate(table["entries"]):
+        host = entry.get("host")
+        name = entry.get("name")
+        if not isinstance(host, str) or not host or not isinstance(name, str) or not name:
+            raise ValueError(f"entries[{idx}]: plugin entry requires non-empty host and name")
+        key = (host.casefold(), name.casefold())
+        if key in seen:
+            raise ValueError(f"entries[{idx}]: duplicate plugin identity")
+        seen.add(key)
+        enabled = entry.get("enabled")
+        if type(enabled) is not bool:
+            raise ValueError(f"entries[{idx}]: plugin enabled must be boolean")
         decls = entry.get("declarations")
         if decls is not None and (not isinstance(decls, list) or not all(isinstance(d, str) and d for d in decls)):
-            raise ValueError(f"plugin declarations must be non-empty strings: {host}:{name}")
+            raise ValueError(f"entries[{idx}]: plugin declarations must be non-empty strings")
         bucket = computed.setdefault(host, {"total": 0, "enabled": 0, "disabled": 0})
         bucket["total"] += 1
         bucket["enabled" if enabled else "disabled"] += 1
     totals = table.get("totals")
     if not isinstance(totals, dict) or set(totals) != set(computed):
         raise ValueError("plugin totals hosts do not match entries")
-    for host, counts in computed.items():
-        host_totals = totals.get(host)
+    for host_key, counts in computed.items():
+        host_totals = totals.get(host_key)
         if not isinstance(host_totals, dict):
-            raise ValueError(f"plugin totals missing dict for host: {host}")
+            raise ValueError("plugin totals missing host object")
         for k, v in counts.items():
-            if host_totals.get(k) != v:
-                raise ValueError(f"plugin totals mismatch on {host}.{k}: expected {v}, got {host_totals.get(k)}")
+            actual_val = host_totals.get(k)
+            if type(actual_val) is not int or actual_val != v:
+                raise ValueError(f"plugin totals mismatch on field '{k}': expected {v}")
 
 
 def _validate_cli_table(table):
-    if table.get("schema_version") != 1:
+    _validate_table_container(table, "cli")
+    version = table.get("schema_version")
+    if type(version) is not int or version != 1:
         raise ValueError("unsupported cli_registry schema_version")
     seen = set()
-    for entry in table["entries"]:
+    for idx, entry in enumerate(table["entries"]):
         host = entry.get("host")
         executable = entry.get("executable")
         if not isinstance(host, str) or not host or not isinstance(executable, str) or not executable:
-            raise ValueError("cli entry requires non-empty host and executable")
+            raise ValueError(f"entries[{idx}]: cli entry requires non-empty host and executable")
+        evidence = entry.get("evidence")
+        for text in (executable, evidence):
+            if isinstance(text, str) and SENSITIVE.search(text):
+                raise ValueError(f"entries[{idx}]: sensitive token-like text rejected in cli inventory")
         key = (host.casefold(), executable.casefold())
         if key in seen:
-            raise ValueError(f"duplicate cli identity: {host}:{executable}")
+            raise ValueError(f"entries[{idx}]: duplicate cli identity")
         seen.add(key)
         status = entry.get("version_status")
-        if status not in CLI_VERSION_STATUSES:
-            raise ValueError(f"invalid cli version_status {status!r}: {host}:{executable}")
+        if not isinstance(status, str) or status not in CLI_VERSION_STATUSES:
+            raise ValueError(f"entries[{idx}]: invalid cli version_status")
         version = entry.get("version")
-        evidence = entry.get("evidence")
         if status == "OBSERVED" and (not isinstance(version, str) or not version.strip()
                                      or not isinstance(evidence, str) or not evidence.strip()):
-            raise ValueError(f"OBSERVED cli requires non-empty version and evidence: {host}:{executable}")
+            raise ValueError(f"entries[{idx}]: OBSERVED cli requires non-empty version and evidence")
         if status == "NOT_FOUND_OR_FAILED" and version is not None:
-            raise ValueError(f"NOT_FOUND_OR_FAILED cli must have null version: {host}:{executable}")
+            raise ValueError(f"entries[{idx}]: NOT_FOUND_OR_FAILED cli must have null version")
         if "role" in entry:
             role = entry["role"]
             if not isinstance(role, str) or role not in CLI_ROLES:
-                raise ValueError(f"invalid cli role {role!r}: {host}:{executable}")
-        for text in (executable, evidence):
-            if isinstance(text, str) and SENSITIVE.search(text):
-                raise ValueError("sensitive token-like text rejected in cli inventory")
+                raise ValueError(f"entries[{idx}]: invalid cli role (expected one of {sorted(CLI_ROLES)})")
 
 
 def _load_and_validate_inventory_table(root, kind, rel_path):
-    table = read_json(root, rel_path)
+    try:
+        table = read_json(root, rel_path)
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ValueError(f"{rel_path}: invalid JSON") from exc
+    except ValueError as exc:
+        raise ValueError(f"{rel_path}: {exc}") from exc
+
+    _validate_table_container(table, kind, rel_path=rel_path)
+
     if kind == "plugin":
-        for row in table.get("entries", []):
+        for idx, row in enumerate(table["entries"]):
             source = row.get("declarations_source")
-            if source:
-                manifest = read_json(root, source)
-                if (manifest["name"], manifest["version"]) != (row["name"], row["version"]):
-                    raise ValueError("plugin declaration source identity differs")
+            if source is not None and source != "":
+                if not isinstance(source, str):
+                    raise ValueError(f"{rel_path}: entries[{idx}].declarations_source must be a string")
+                try:
+                    manifest = read_json(root, source)
+                except (OSError, ValueError, UnicodeDecodeError, json.JSONDecodeError):
+                    raise ValueError(f"{rel_path}: entries[{idx}].declarations_source unreadable or invalid") from None
+                if (not isinstance(manifest, dict)
+                        or not isinstance(manifest.get("skills"), list)
+                        or not all(isinstance(item, str) for item in manifest["skills"])):
+                    raise ValueError(f"{rel_path}: entries[{idx}].declarations_source invalid manifest schema")
+                if (manifest.get("name"), manifest.get("version")) != (row.get("name"), row.get("version")):
+                    raise ValueError(f"{rel_path}: entries[{idx}].declarations_source identity differs")
                 row["declarations"] = sorted(item.rsplit("/", 1)[-1] for item in manifest["skills"])
-            elif row.get("declarations_manifest"):
-                manifest = read_json(root, row["declarations_manifest"])
+            elif row.get("declarations_manifest") is not None and row.get("declarations_manifest") != "":
+                decl_manifest = row["declarations_manifest"]
+                if not isinstance(decl_manifest, str):
+                    raise ValueError(f"{rel_path}: entries[{idx}].declarations_manifest must be a string")
+                try:
+                    manifest = read_json(root, decl_manifest)
+                except (OSError, ValueError, UnicodeDecodeError, json.JSONDecodeError):
+                    raise ValueError(f"{rel_path}: entries[{idx}].declarations_manifest unreadable or invalid") from None
+                if (not isinstance(manifest, dict)
+                        or not isinstance(manifest.get("skill_ids"), list)
+                        or not all(isinstance(item, str) for item in manifest["skill_ids"])):
+                    raise ValueError(f"{rel_path}: entries[{idx}].declarations_manifest invalid schema")
                 row["declarations"] = sorted(manifest["skill_ids"])
     allowed = {
         "plugin": {"host", "name", "version", "enabled", "installed", "declarations",
@@ -438,15 +495,18 @@ def _load_and_validate_inventory_table(root, kind, rel_path):
         "cli": {"host", "executable", "version", "version_status", "evidence", "role"},
     }
     if set(table) - {"schema_version", "totals", "inventory_evidence", "entry_coverage", "entries"}:
-        raise ValueError(f"unexpected snapshot record type: {kind}")
+        raise ValueError(f"{rel_path}: unexpected snapshot record type: {kind}")
     if any(set(row) - allowed[kind] for row in table["entries"]):
-        raise ValueError(f"unexpected or sensitive inventory field: {kind}")
+        raise ValueError(f"{rel_path}: unexpected or sensitive inventory field: {kind}")
     validators = {
         "plugin": _validate_plugin_table,
         "mcp": _validate_mcp_table,
         "cli": _validate_cli_table,
     }
-    validators[kind](table)
+    try:
+        validators[kind](table)
+    except (ValueError, TypeError) as exc:
+        raise ValueError(f"{rel_path}: {exc}") from exc
     return table
 
 

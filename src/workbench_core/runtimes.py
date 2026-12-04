@@ -12,7 +12,7 @@ import time
 
 from .layout import detect_layout, discover_repo_root
 from .models import Job
-from .paths import is_junction, within
+from .paths import is_junction, read_json, strict_json_loads, within
 from .projects import confined
 
 _CORE_ROOT = discover_repo_root(__file__)
@@ -55,54 +55,84 @@ def _validate_model_value(model, context="runtime profile"):
     if model is None:
         return None
     if not isinstance(model, str) or not model.strip() or "\0" in model:
-        raise ValueError(f"invalid model in {context}")
+        raise ValueError(f"{context}: invalid model value")
     if model.strip().casefold() in FORBIDDEN_ALIASES:
-        raise ValueError(f"forbidden opaque model alias {model!r} in {context}")
+        raise ValueError(f"{context}: forbidden opaque model alias")
     return model.strip()
+
+
+_ALLOWED_REASONING_EFFORTS = frozenset({"minimal", "low", "medium", "high"})
 
 
 def _validate_effort_for_model(model, effort, context="runtime profile"):
     if effort is None:
         return None
     if not isinstance(effort, str) or not effort.strip() or "\0" in effort:
-        raise ValueError(f"invalid effort in {context}")
+        raise ValueError(f"{context}: invalid reasoning effort value")
     normalized = effort.strip()
     lowered = normalized.casefold()
-    if lowered.startswith("xhigh"):
-        raise ValueError(f"forbidden reasoning effort {effort!r} in {context} (xhigh+ prohibited)")
+    if lowered.startswith("xhigh") or lowered not in _ALLOWED_REASONING_EFFORTS:
+        raise ValueError(f"{context}: forbidden reasoning effort (expected minimal/low/medium/high; xhigh+ prohibited)")
     if model and "astra" in model.casefold() and lowered == "high":
-        raise ValueError(f"astra model {model!r} prohibits high effort in {context}; use 'medium'")
+        raise ValueError(f"{context}: astra model prohibits high effort; use 'medium'")
     return normalized
 
 
-def validate_runtime_profiles(data):
-    if not isinstance(data, dict) or data.get("schema_version") != 1:
-        raise ValueError("runtime_profiles schema_version must be 1")
+_KNOWN_RUNTIME_NAMES = frozenset({"codex", "claude-code", "antigravity", "opencode"})
+
+
+def _validate_runtime_entry(rname, rcfg, *, source):
+    if not isinstance(rname, str) or not rname.strip() or not isinstance(rcfg, dict):
+        raise ValueError(f"{source}: invalid runtime profile entry")
+    safe_name = rname if rname in _KNOWN_RUNTIME_NAMES else "<custom>"
+    ctx = f"{source}: runtimes.{safe_name}"
+    for exe_key in ("executable_nt", "executable_posix"):
+        if exe_key in rcfg and rcfg[exe_key] is not None:
+            exe = rcfg[exe_key]
+            if not isinstance(exe, str) or not exe.strip() or exe.startswith("-") or "\0" in exe:
+                raise ValueError(f"{ctx}: invalid {exe_key}")
+    if "timeout" in rcfg:
+        t = rcfg["timeout"]
+        if type(t) not in (int, float) or not 0 < t <= 600:
+            raise ValueError(f"{ctx}: invalid timeout")
+    model_val = None
+    if "model" in rcfg:
+        model_val = _validate_model_value(rcfg["model"], context=f"{ctx}.model")
+        rcfg["model"] = model_val
+    for effort_key in ("effort", "reasoning_effort"):
+        if effort_key in rcfg and rcfg[effort_key] is not None:
+            rcfg[effort_key] = _validate_effort_for_model(
+                model_val, rcfg[effort_key], context=f"{ctx}.{effort_key}"
+            )
+
+
+def validate_runtime_profiles(data, *, source="runtime_profiles.json"):
+    if not isinstance(data, dict) or type(data.get("schema_version")) is not int or data.get("schema_version") != 1:
+        raise ValueError(f"{source}: runtime_profiles schema_version must be 1")
+    if "qa_fallback_order" in data:
+        order = data["qa_fallback_order"]
+        if not isinstance(order, list) or not all(isinstance(item, str) and item.strip() for item in order):
+            raise ValueError(f"{source}: qa_fallback_order must be a list of non-empty strings")
     runtimes = data.get("runtimes")
     if not isinstance(runtimes, dict) or not runtimes:
-        raise ValueError("runtime_profiles must define a non-empty runtimes mapping")
+        raise ValueError(f"{source}: runtime_profiles must define a non-empty runtimes mapping")
     for rname, rcfg in runtimes.items():
-        if not isinstance(rname, str) or not rname.strip() or not isinstance(rcfg, dict):
-            raise ValueError(f"invalid runtime profile entry: {rname!r}")
-        for exe_key in ("executable_nt", "executable_posix"):
-            if exe_key in rcfg and rcfg[exe_key] is not None:
-                exe = rcfg[exe_key]
-                if not isinstance(exe, str) or not exe.strip() or exe.startswith("-") or "\0" in exe:
-                    raise ValueError(f"invalid {exe_key} in runtime profile {rname}")
-        if "timeout" in rcfg:
-            t = rcfg["timeout"]
-            if type(t) not in (int, float) or not 0 < t <= 600:
-                raise ValueError(f"invalid timeout in runtime profile {rname}")
-        model_val = None
-        if "model" in rcfg:
-            model_val = _validate_model_value(rcfg["model"], context=rname)
-            rcfg["model"] = model_val
-        for effort_key in ("effort", "reasoning_effort"):
-            if effort_key in rcfg and rcfg[effort_key] is not None:
-                rcfg[effort_key] = _validate_effort_for_model(
-                    model_val, rcfg[effort_key], context=rname
-                )
+        _validate_runtime_entry(rname, rcfg, source=source)
     return data
+
+
+def _read_profile_json(root_dir, rel_path, *, fallback=False):
+    try:
+        if fallback:
+            target = Path(root_dir) / rel_path
+            if target.is_symlink() or is_junction(target):
+                raise ValueError("symlink or junction rejected")
+            return strict_json_loads(target.read_text(encoding="utf-8-sig"))
+        return read_json(root_dir, rel_path)
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ValueError(f"{rel_path}: invalid JSON") from exc
+    except ValueError as exc:
+        raise ValueError(f"{rel_path}: {exc}") from exc
 
 
 def load_runtime_profiles(root=None, *, include_local=None):
@@ -110,34 +140,53 @@ def load_runtime_profiles(root=None, *, include_local=None):
         include_local = os.environ.get("WORKBENCH_PORTABLE_CI") != "1"
     base_dir = Path(root) if root is not None else _CORE_ROOT
     cfg_dir = detect_layout(base_dir).config_dir
-    profile_path = base_dir / cfg_dir / "runtime_profiles.json"
-    if not profile_path.is_file():
-        core_cfg_dir = detect_layout(_CORE_ROOT).config_dir
-        profile_path = _CORE_ROOT / core_cfg_dir / "runtime_profiles.json"
-    data = json.loads(profile_path.read_text(encoding="utf-8-sig"))
-    validate_runtime_profiles(json.loads(json.dumps(data)))
-    runtimes = {name: dict(cfg) for name, cfg in (data.get("runtimes") or {}).items()}
+    profile_rel = f"{cfg_dir}/runtime_profiles.json"
+    used_fallback = False
+    if (base_dir / profile_rel).is_file():
+        profile_root = base_dir
+    else:
+        profile_root = _CORE_ROOT
+        profile_rel = f"{detect_layout(_CORE_ROOT).config_dir}/runtime_profiles.json"
+        used_fallback = True
+    data = _read_profile_json(profile_root, profile_rel, fallback=used_fallback)
+    validate_runtime_profiles(strict_json_loads(json.dumps(data)), source=profile_rel)
+    runtimes = {name: dict(cfg) for name, cfg in data["runtimes"].items()}
     if include_local:
         local_candidates = []
-        if (profile_path.parent / "runtime_profiles.local.json").is_file():
-            local_candidates.append(profile_path.parent / "runtime_profiles.local.json")
-        workspace_local = base_dir / cfg_dir / "runtime_profiles.local.json"
-        if workspace_local.is_file() and workspace_local not in local_candidates:
-            local_candidates.append(workspace_local)
-        for local_path in local_candidates:
-            override = json.loads(local_path.read_text(encoding="utf-8-sig"))
-            if not isinstance(override, dict) or (
-                "schema_version" in override and override.get("schema_version") != 1
+        primary_local_rel = f"{Path(profile_rel).parent.as_posix()}/runtime_profiles.local.json"
+        if (profile_root / primary_local_rel).is_file():
+            local_candidates.append((profile_root, primary_local_rel, used_fallback))
+        workspace_local_rel = f"{cfg_dir}/runtime_profiles.local.json"
+        if (base_dir / workspace_local_rel).is_file():
+            ws_norm = os.path.normcase(os.path.abspath(str(base_dir / workspace_local_rel)))
+            if all(os.path.normcase(os.path.abspath(str(r / rel))) != ws_norm for r, rel, _ in local_candidates):
+                local_candidates.append((base_dir, workspace_local_rel, False))
+        for local_root, local_rel, is_fb in local_candidates:
+            override = _read_profile_json(local_root, local_rel, fallback=is_fb)
+            if not isinstance(override, dict):
+                raise ValueError(f"{local_rel}: runtime_profiles override must be a JSON object")
+            if "schema_version" in override and (
+                type(override["schema_version"]) is not int or override["schema_version"] != 1
             ):
-                raise ValueError("runtime_profiles.local.json schema_version must be 1")
-            for rname, rcfg in (override.get("runtimes") or {}).items():
-                if not isinstance(rcfg, dict):
-                    raise ValueError("invalid local runtime profile override")
-                merged_cfg = dict(runtimes.get(rname, {}))
-                merged_cfg.update(rcfg)
-                runtimes[rname] = merged_cfg
+                raise ValueError(f"{local_rel}: runtime_profiles.local.json schema_version must be 1")
+            if "qa_fallback_order" in override:
+                order = override["qa_fallback_order"]
+                if not isinstance(order, list) or not all(isinstance(item, str) and item.strip() for item in order):
+                    raise ValueError(f"{local_rel}: qa_fallback_order must be a list of non-empty strings")
+                data["qa_fallback_order"] = list(order)
+            if "runtimes" in override:
+                override_runtimes = override["runtimes"]
+                if not isinstance(override_runtimes, dict):
+                    raise ValueError(f"{local_rel}: 'runtimes' must be a JSON object")
+                for rname, rcfg in override_runtimes.items():
+                    if not isinstance(rname, str) or not rname.strip() or not isinstance(rcfg, dict):
+                        raise ValueError(f"{local_rel}: invalid local runtime profile override")
+                    merged_cfg = dict(runtimes.get(rname, {}))
+                    merged_cfg.update(rcfg)
+                    _validate_runtime_entry(rname, merged_cfg, source=local_rel)
+                    runtimes[rname] = merged_cfg
     data["runtimes"] = runtimes
-    return validate_runtime_profiles(data)
+    return validate_runtime_profiles(data, source=profile_rel)
 
 
 _SAFE_ENV = frozenset({
@@ -202,8 +251,15 @@ def classify_runtime_failure(outcome):
     return "EXECUTION_ERROR"
 
 
+_SUBAGENT_CAPABLE_HOSTS = frozenset({
+    "antigravity", "claude-code", "codex", "opencode", "vscode", "cursor",
+})
+_READ_ONLY_QA_RUNTIMES = frozenset({"codex", "claude-code"})
+
+
 def resolve_qa_runtime(root=None, *, preferred_chain=("codex", "claude-code"),
-                       unavailable=None, which_fn=None, os_name=None, include_local=None):
+                       unavailable=None, which_fn=None, os_name=None, include_local=None,
+                       active_host=None, active_host_source=None):
     """Resolve the highest-priority read-only-capable external QA CLI or fall back cleanly."""
     if include_local is None:
         include_local = os.environ.get("WORKBENCH_PORTABLE_CI") != "1"
@@ -213,10 +269,28 @@ def resolve_qa_runtime(root=None, *, preferred_chain=("codex", "claude-code"),
     blocked = {k.casefold(): v for k, v in (unavailable or {}).items()}
     exe_key = "executable_nt" if target_os == "nt" else "executable_posix"
 
+    known_host = (
+        active_host.strip().casefold()
+        if isinstance(active_host, str) and active_host.strip() and active_host_source != "LEGACY_FALLBACK_UNSPECIFIED"
+        else None
+    )
+    ordered_chain = list(preferred_chain)
+    if known_host is not None:
+        different = [name for name in ordered_chain if name.casefold() != known_host]
+        same = [name for name in ordered_chain if name.casefold() == known_host]
+        ordered_chain = different + same
+
     attempted = []
-    for name in preferred_chain:
+    for name in ordered_chain:
         cfg = profiles.get(name, {})
         exe = cfg.get(exe_key) or name
+        if name.casefold() not in _READ_ONLY_QA_RUNTIMES:
+            attempted.append({
+                "runtime": name,
+                "executable": exe,
+                "status": "UNSUPPORTED_READ_ONLY",
+            })
+            continue
         if name.casefold() in blocked:
             attempted.append({
                 "runtime": name,
@@ -227,22 +301,36 @@ def resolve_qa_runtime(root=None, *, preferred_chain=("codex", "claude-code"),
         resolved = finder(exe)
         if resolved:
             attempted.append({"runtime": name, "executable": resolved, "status": "AVAILABLE"})
+            is_same_host = known_host is not None and name.casefold() == known_host
             return {
                 "selected": name,
                 "executable": resolved,
-                "provenance": "CROSS_MODEL",
-                "mode": "EXTERNAL_CLI",
+                "provenance": "SAME_HOST_CLI_CANDIDATE" if is_same_host else "EXTERNAL_CLI_CANDIDATE",
+                "mode": "SAME_HOST_CLI" if is_same_host else "EXTERNAL_CLI",
                 "evidence_status": "PLANNED_FROM_EXECUTABLE_PRESENCE",
+                "active_host": known_host,
                 "attempted": attempted,
             }
         attempted.append({"runtime": name, "executable": exe, "status": "NOT_INSTALLED"})
 
+    if known_host is not None and known_host in _SUBAGENT_CAPABLE_HOSTS:
+        return {
+            "selected": f"{known_host}-blind-subagent",
+            "executable": None,
+            "provenance": "FRESH_CONTEXT_SAME_HOST",
+            "mode": "BLIND_SUBAGENT_FALLBACK",
+            "evidence_status": "PLANNED_FROM_EXECUTABLE_PRESENCE",
+            "active_host": known_host,
+            "attempted": attempted,
+        }
+
     return {
-        "selected": "antigravity-blind-subagent",
+        "selected": "manual-fresh-session-review",
         "executable": None,
-        "provenance": "FRESH_CONTEXT_SAME_HOST",
-        "mode": "BLIND_SUBAGENT_FALLBACK",
+        "provenance": "MANUAL_FRESH_CONTEXT_REQUIRED",
+        "mode": "MANUAL_REVIEW_FALLBACK",
         "evidence_status": "PLANNED_FROM_EXECUTABLE_PRESENCE",
+        "active_host": known_host,
         "attempted": attempted,
     }
 

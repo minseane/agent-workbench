@@ -4,6 +4,27 @@ import re
 
 from .paths import HEX, relative, within
 
+
+class _FrozenDict(dict):
+    """Immutable dict subclass compatible with dataclasses.asdict() and json.dumps()."""
+
+    def __init__(self, *args, **kwargs):
+        if getattr(self, "_frozen", False):
+            raise TypeError("JOB mapping is immutable")
+        super().__init__(*args, **kwargs)
+        object.__setattr__(self, "_frozen", True)
+
+    def _readonly(self, *_args, **_kwargs):
+        raise TypeError("JOB mapping is immutable")
+
+    __setitem__ = __delitem__ = pop = popitem = clear = update = setdefault = __ior__ = _readonly
+
+    def __copy__(self):
+        return dict(self)
+
+    def __deepcopy__(self, memo):
+        return dict(self)
+
 TOKEN = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_.:@-]{0,127}\Z")
 
 def _text(value):
@@ -64,8 +85,8 @@ class Job:
                 if path in seen or not isinstance(entry["sha256"], str) or not HEX.fullmatch(entry["sha256"]):
                     raise ValueError(f"duplicate artifact path or invalid SHA-256: {name}")
                 seen.add(path)
-            object.__setattr__(self, name, tuple(dict(entry) for entry in entries))
-        object.__setattr__(self, "approval_gates", dict(self.approval_gates))
+            object.__setattr__(self, name, tuple(_FrozenDict(entry) for entry in entries))
+        object.__setattr__(self, "approval_gates", _FrozenDict(self.approval_gates))
 
     @classmethod
     def from_dict(cls, value):

@@ -17,5 +17,6 @@ Send only the exact diff/target files (without builder rationale) to an independ
 
 - `OpenCodeCLIAdapter` intentionally refuses `write=False` read-only execution because its CLI cannot enforce a read-only sandbox flag; use `codex` or `claude-code` for read-only CLI runs.
 - Runtime profiles and model aliases are operator-configurable via git-ignored `config/runtime_profiles.local.json`.
-- `doctor` and `verify-core` report `"qa_evidence_status": "PLANNED_FROM_EXECUTABLE_PRESENCE"` because executable detection shows availability, not that a review already executed.
-- Always record honest provenance (`CROSS_MODEL` vs `FRESH_CONTEXT_SAME_HOST`) in your QA receipt or PR summary.
+- `doctor` and `verify-core` pass the detected active host into `resolve_qa_runtime(...)`, preferring read-only external CLIs different from the active host, and label planned presence truthfully (`EXTERNAL_CLI_CANDIDATE` / `SAME_HOST_CLI_CANDIDATE` / `<active_host>-blind-subagent` / `manual-fresh-session-review` with `MANUAL_FRESH_CONTEXT_REQUIRED` on `LEGACY_FALLBACK_UNSPECIFIED`, all with `"qa_evidence_status": "PLANNED_FROM_EXECUTABLE_PRESENCE"`).
+- Reserve `CROSS_MODEL` strictly for actual executed review receipts confirming distinct model identities (`CROSS_MODEL` vs `FRESH_CONTEXT_SAME_HOST` vs `MANUAL_FRESH_CONTEXT_REQUIRED`).
+- **Self-attestation vs independent trace (`L02`):** Keep `selected`, `read`, `invoked`, `task_tested`, and `verified` distinct. Hash-bound ledger events attest recorded artifacts and digests inside APWU, not an independently captured native ADE/LLM execution trace.

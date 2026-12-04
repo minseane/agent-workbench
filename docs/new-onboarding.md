@@ -7,18 +7,28 @@
 
 ## 0. Scope, Trigger & Separation from Product `BUILD`
 
-- **Triggers:** `/new` (natural chat or host command where supported) and collision-safe alias `/apwu-new` (recommended when the host IDE/CLI reserves `/new` for session reset).
+- **Cross-ADE Skill Triggers:**
+  | Host ADE / CLI | Primary Trigger | Fallback |
+  |---|---|---|
+  | **Antigravity IDE / OpenCode / Claude Code** | `/apwu-new` | Natural chat |
+  | **Codex CLI** | `$apwu-new` (from `.agents/skills/apwu-new/SKILL.md`; `/` is reserved for built-in CLI commands) | Natural chat |
+  | **Cursor** | `@apwu-new` / `@docs/new-onboarding.md` (or `/apwu-new` if configured as command) | Natural chat |
+  | **Universal (every ADE)** | Natural chat (*"Read `AGENTS.md` and `docs/new-onboarding.md`, start APWU onboarding"*) | — |
 - **Onboarding vs Product `BUILD`:** Onboarding only discovers intent, locks boundaries, scaffolds/configures the project workspace + initial `JOB` contract, and verifies `READY` status. It **never** silently starts product feature implementation (`BUILD`) in the same turn without explicit user launch after **Gate 2**.
-- **Dual-Mode CLI Invocation:**
-  - Private Core workspace: `python -B -m workbench_core --json <command>` (with `PYTHONPATH=03_CAPABILITY_ROUTING/src`)
-  - Public Starter workspace: `python -B wb.py --json <command>`
+- **CLI Invocation:** `python -B wb.py --json <command>`
 
 ---
 
 ## 1. Stage 1 — Discover & Propose (Zero Side Effects Before Gate 1)
 
 ### 1.1 Minimum First-Touch Intake & Bare `/new` Rule
-First establish the entry mode: `NEW` (greenfield), `RECONFIGURE_EXISTING` (adopt/re-configure an existing repo or folder), `RESUME` (continue an interrupted onboarding), or `DELIVER_ONLY` (targeted delivery check). Then collect **4 minimum items** on first contact:
+First classify the request into one of **4 operational entry classes** BEFORE running any probe or bootstrap:
+- **`NEW_PROJECT`:** Greenfield project -> collect the 3 user-provided intake items below (Items 2–4; Item 1 Active ADE is auto-detected via `doctor` after intake) -> Stage 1 Tool Discovery -> Gate 1 -> Stage 2 `project create --bootstrap --approve-gate1`.
+- **`RECONFIGURE_EXISTING`:** Adopt or reconfigure an existing repo/folder -> collect the 3 user-provided intake items below (Items 2–4) -> Stage 1 -> Gate 1 -> Stage 2 scaffolds the APWU control branch (`project create --bootstrap --approve-gate1`) and explicitly binds the adopted repo/folder path + current `PDL-5W` stage in `<branch>/_project/state.md` and `JOB_BOOTSTRAP_<id>.json` (`allowed_reads`/`allowed_writes` per Gate 1) without an artificial `W1` restart.
+- **`AUDIT_ONLY`:** Read-only audit, review, or diagnostic check of an existing workspace/proposal -> stay strictly read-only (`0` writes, skip Stage 2 `project create`).
+- **`AMBIGUOUS_STOP`:** Bare `/new`, `/apwu-new`, `$apwu-new`, `@apwu-new`, or missing any of the 3 user-provided intake items (Items 2–4 below; Item 1 Active ADE is auto-detected via `doctor` once Items 2–4 are provided) -> **STOP and ask plainly FIRST — BEFORE running `doctor`, `sync-capabilities --dry-run`, or any online lookup**.
+
+Collect **4 minimum items** on first contact:
 1. **Active ADE / Runtime:** Auto-detect via `doctor` (`detected_host` + `detected_host_source`). Ask the user **only** when detection is `LEGACY_FALLBACK_UNSPECIFIED` or ambiguous; never re-ask when already known.
 2. **Idea & Deliverable:** What the user wants to build, research, or automate.
 3. **Purpose & Success Criteria:** Who it serves and what makes the output genuinely useful.
@@ -27,19 +37,20 @@ First establish the entry mode: `NEW` (greenfield), `RECONFIGURE_EXISTING` (adop
 - **First-Time vs Subsequent Onboarding:** On a user's **first onboarding**, briefly explain how **APWU Core**, a **project branch**, a **standalone final product**, and **`PDL-5W`** fit together, and propose `default_tech_level` (`vibe` | `balanced` | `expert`) + `adaptive_level_enabled` (`true` | `false`) in Stage 1 (`0` disk writes before Gate 1; write git-ignored `config/user_preferences.local.json` **only in Stage 2 after explicit Gate 1 approval**). On **subsequent onboardings (`/new 2+`)**, if `adaptive_level_enabled` is `true`, show `default_tech_level` as a 1-line opt-out reminder at Gate 1 and ask 1 line for the new project's `domain_level` with `[Recommended Default]` (if `adaptive_level_enabled` is `false`, skip asking and use the neutral style). Always inspect environment deltas and **never inherit side-effect, write, install, or Data-Egress permissions** from any earlier project. Store per-project communication mode in Stage 2 as 1 visible line inside `<branch>/_project/state.md` (`Communication Mode: tech=..., domain=...` or `off`), updatable anytime via natural chat or `/level <vibe|balanced|expert|off|on>`.
 - **No Unfamiliar Jargon:** Do not force non-technical users to choose tools, frameworks, or stacks they do not know — recommend concrete options with plain-language pros/cons and a safe `[Recommended Default]`.
 
-**Bare `/new` Rule:** If the user invokes `/new` or `/apwu-new` with missing items, **STOP and ask concisely in plain, non-jargon language**. Before **Gate 1** is explicitly approved:
+**Bare `/new` Rule:** If the user invokes `/new`, `/apwu-new`, `$apwu-new`, or `@apwu-new` with missing user-provided intake items (Items 2–4), **STOP and ask concisely in plain, non-jargon language FIRST** — BEFORE running `doctor`, `sync-capabilities --dry-run`, or any online lookup. Before **Gate 1** is explicitly approved:
 - **0 disk writes** (no `mkdir`, no `PROJECT.json`, no `git init`),
 - **0 tool/plugin/MCP installations**,
 - **0 network downloads or external data uploads**,
 - **0 premature PDP guessing** (never lock `project_type` or PDP silently).
 
 ### 1.2 Stage 1 `Tool Discovery` & Full Contract `A–D` Required Before Gate 1
-Run **Stage 1 `Tool Discovery`** before proposing tools:
-1. Probe local capabilities read-only (`doctor`, `sync-capabilities --dry-run --include-utilities`, and active ADE skills/MCPs).
-2. Research and vet external CLIs, skills, MCPs, or ADE plugins matched to the project domain (prefer thin CLI + `SKILL.md` over heavy MCP tool schemas where shell works).
-3. Present plain-language tradeoffs and **Opt-in recommendations** — explicitly including **`NotebookLM CLI` (`nlm`)** as a recommended Opt-in tool for large-document analysis (research papers, scientific reports, office documents, long books) — paired with the **mandatory Group `D` Cloud `Data-Egress Gate`** (forbidding silent cloud upload of private files without explicit user confirmation).
+Run **Stage 1 `Tool Discovery`** only **after** the user provides the initial 4 intake items (never on a bare `/new` stop), keeping 4 distinct operational classes strictly separate:
+1. **Pure file-read cached local inventory (`0` subprocesses / `0` network):** Read tracked/local `config/*.json` + `config/*.local.json` snapshots and active ADE environment markers directly.
+2. **Local read-only CLI checks (`0` APWU file writes; spawns local read-only subprocesses only):** Run `doctor` (`detected_host` + `lint`, which invokes `git ls-files` in git repos) and `sync-capabilities --dry-run --include-utilities` (probes installed local CLI versions; skip in strict no-subprocess/offline environments and rely on Class 1 cached snapshots).
+3. **Public online lookup (optional, read-only):** Research and vet external CLIs, skills, MCPs, or ADE plugins matched to the project domain (prefer thin CLI + `SKILL.md` over heavy MCP tool schemas where shell works; skip when offline).
+4. **Cloud Data-Egress (strictly gated behind Gate 1 Group `D`):** Present plain-language tradeoffs and **Opt-in recommendations** — explicitly including **`NotebookLM CLI` (`nlm`)** as a recommended Opt-in tool for large-document analysis (research papers, scientific reports, office documents, long books) — paired with the **mandatory Group `D` Cloud `Data-Egress Gate`** (forbidding silent cloud upload of private files without explicit user confirmation).
 
-Before requesting **Gate 1**, summarize and confirm groups `A–D` (using `PDL5W_EXECUTION_RHYTHM.md` / `docs/execution-rhythm.md` for `Session/Wave/Stop`, `Quick/Fast/Full` lanes, `Feasibility Probe`, `KV-Cache`, and `Tried & Failed Guard`):
+Before requesting **Gate 1**, summarize and confirm groups `A–D` (using `docs/execution-rhythm.md` for `Session/Wave/Stop`, `Quick/Fast/Full` lanes, `Feasibility Probe`, `KV-Cache`, and `Tried & Failed Guard`):
 - **`A1` Intent & Outcome:** Core objective, deliverables, and measurable acceptance criteria.
 - **`A2` Starting Point & Boundaries:** Greenfield vs existing repo adoption, `project_id`, `project_type` (`software-tool` | `desktop-web-app` | `automation` | `research` | `domain-workflow`), read/write boundaries, and explicit `OUT_OF_SCOPE` items.
 - **`A3` Constraints & Sensitive Data:** Runtime/dependency rules, privacy/PII constraints, and restricted corpora/directories.
@@ -70,7 +81,8 @@ Users may attach plans, specs, research papers, existing source trees, images, P
   project create <project_id> --type <project_type> --name "<Name>" --objective "<Objective>" --owner <owner> --integrator <integrator> --bootstrap --approve-gate1 [--pdp <pdp_id>]
   ```
   - Refuses execution unless `--approve-gate1` is explicitly supplied (or a valid parent `PROJECT-WORKBENCH` `--job` + `--gate` is used).
-  - Generates the branch layout (`README.md`, `AGENTS.md`, `harness_surfaces.json`, `_project/state.md`, `_project/registers/*.md`, `PROJECT.json`, `state/lifecycle.json`) and initial `<qa_runs_dir>/<project_id>/JOB_BOOTSTRAP_<project_id>.json` with `approval_gates: {"gate1_bootstrap": "APPROVED", "gate2_ready": "PENDING"}` and `external_data_egress` listed in `forbidden_side_effects` by default.
+  - Registers new user projects into the git-ignored local project registry (`config/project_registry.local.json`) by default so tracked seed registries stay clean of local metadata (pass `--track-registry` only for intentional canonical tracked branches). Note: local branch metadata in `*.local.json` shares a trusted-local machine boundary across local branches.
+  - Generates the branch layout (`README.md`, `AGENTS.md`, `harness_surfaces.json`, `_project/state.md`, `_project/registers/*.md`, `PROJECT.json`, `state/lifecycle.json`) and initial `<qa_runs_dir>/<project_id>/JOB_BOOTSTRAP_<project_id>.json` with `approval_gates: {"gate1_bootstrap": "APPROVED", "gate2_ready": "PENDING"}`, stage-3 receipt read/write scope (`<qa_runs_dir>/<project_id>/stage3`), and `external_data_egress` listed in `forbidden_side_effects` by default.
   - When `--pdp <pdp_id>` is supplied (for a matching `DEEP` preset in `presets_manifest.json`), atomically verifies its SHA-256 and writes `_project/pdp.json` while keeping `PROJECT.json` on schema v1.
 - **Capability Discovery When Needed:** Run `sync-capabilities --dry-run --include-utilities` during Stage 1/2 whenever `research` or optional `domain_utility` CLIs (`nlm`, `pandoc`, `rg`, etc.) are relevant.
 - **Transparent `--host` Resolution:** Commands (`route`, `search`, `load`, `workflow`, `verify`, `ledger`) resolve host in deterministic order: explicit `--host` -> `WORKBENCH_HOST` env var -> recognized ADE environment (`antigravity`, `claude-code`, `codex`, `opencode`, `cursor`, `vscode`) -> `LEGACY_FALLBACK_UNSPECIFIED` (with explicit `host_source` and advisory warning `HOST_FALLBACK_UNSPECIFIED` emitted in output).
@@ -90,14 +102,17 @@ Users may attach plans, specs, research papers, existing source trees, images, P
 
 ### 2.3 Gate 2 — Mandatory Review & Stop
 Present the scaffolded workspace path, generated `AGENTS.md`/`PROJECT.json`, `JOB_BOOTSTRAP_<id>.json`, and detected/configured capabilities. **STOP after Gate 2** and wait for explicit user approval before Stage 3 `READY` sign-off or launching a separate product `BUILD` turn.
+- Because `JOB_BOOTSTRAP_<id>.json` intentionally denies self-write to its own contract (`approval_gates.gate2_ready: "PENDING"`), once the user approves Gate 2, the operator (or authorized parent session) updates `approval_gates.gate2_ready` to `"APPROVED"` in `JOB_BOOTSTRAP_<id>.json`, and the onboarding session updates `<branch>/_project/state.md` (within `gate1_bootstrap` write scope) past the initial template stub before Stage 3 verification.
 
 ---
 
 ## 3. Stage 3 — Verify, Improve & Handoff
 
-### 3.1 Verification Before `READY`
+### 3.1 Verification Before `READY` & Onboarding -> `W1` Session Handoff
 Refuse to mark the project `READY` until deterministic checks pass:
-1. Validate branch manifest & hash-chained lifecycle: `project validate <project_id> --job <JOB_BOOTSTRAP_PATH>`
+1. Validate branch manifest, hash-chained lifecycle, optional `_project/pdp.json` pin, `approval_gates.gate2_ready == "APPROVED"`, and updated `_project/state.md` (past the untouched initial template stub):
+   `project validate <project_id> --check-ready --job <JOB_BOOTSTRAP_PATH>`
+   *(Default `project validate <project_id> --job <JOB>` remains purely structural; `--check-pdp` checks PDP pin integrity without mutating `local_overlay_paths`.)*
 2. Run Core/Starter integrity gate: `verify-core` (or `verify-core --portable` in clean CI/clone environments)
 3. Confirm generated `AGENTS.md`, `README.md`, `_project/state.md`, and `_project/registers/*.md` contain zero unresolved placeholders (`{{...}}`) and valid relative parent links (`../../AGENTS.md`).
 
@@ -105,6 +120,10 @@ Close onboarding with one explicit outcome (`V7`/`V8` 3-state closeout):
 - **`READY`:** All mandatory checks, evidence, and setup validations pass cleanly.
 - **`READY_WITH_LIMITATIONS`:** All mandatory checks pass; optional tool/capability limitations are explicitly disclosed and accepted by the user.
 - **`BLOCKED`:** Any mandatory requirement, check, or approval remains unresolved — refuse `READY`, explain the exact blocker, and keep product `BUILD` halted.
+
+**Onboarding -> `W1` Handoff & `W1..W5` JOB Scope Reminder:**
+- **Only when closing as `READY` or `READY_WITH_LIMITATIONS`** (never on `BLOCKED`), right after `--check-ready` PASS and creating the initial Stage 3 checkpoint, explicitly tell the user **where they are (`READY -> W1` for greenfield, or the active adopted stage for `RECONFIGURE_EXISTING`), what comes next, and provide a ready-to-paste prompt to launch the next stage in a fresh clean session** (continue in the same session only if the user explicitly prefers).
+- Every `W1..W5` `JOB` contract MUST include `<branch>/_project` and `<branch>/state` in `allowed_writes` so `_project/state.md`, `_project/registers/*.md`, and checkpoints stay synchronized cleanly throughout execution.
 
 ### 3.2 `CSE` Capture & Admission on `_project/registers/`
 Reuse the branch's built-in `_project/registers/{decisions,assumptions,evidence,risks,lessons,changes}.md` and `_project/state.md` (no duplicate memory trees):

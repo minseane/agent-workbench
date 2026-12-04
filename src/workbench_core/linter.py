@@ -11,7 +11,7 @@ import time
 from . import catalog
 from .host import inventory
 from .layout import detect_layout
-from .paths import is_junction, read_json
+from .paths import JSON_MISSING, is_junction, read_json, read_optional_json
 from .runtimes import load_runtime_profiles
 from .skills_sync import load_curated_sources
 
@@ -270,7 +270,9 @@ def _check_registry_invariants(root, layout=None, *, portable=False):
     surfaces_path = layout.surfaces_path
     try:
         surfaces = read_json(root, surfaces_path)
-        if surfaces.get("schema_version") != 1:
+        if not isinstance(surfaces, dict):
+            raise ValueError("must be a JSON object")
+        if type(surfaces.get("schema_version")) is not int or surfaces.get("schema_version") != 1:
             errors.append("harness_surfaces.json schema_version must be 1")
         surf_map = surfaces.get("surfaces")
         expected_keys = {"LOCKED", "EDITABLE", "APPEND_ONLY", "HUMAN_CONTROLLED"}
@@ -283,14 +285,51 @@ def _check_registry_invariants(root, layout=None, *, portable=False):
         errors.append(f"harness_surfaces.json invalid: {exc}")
 
     branch_reg_path = layout.branch_registry_path
+    tracked_ids = set()
     try:
         branch_reg = read_json(root, branch_reg_path)
-        projects = branch_reg.get("projects", [])
-        ids = [p.get("project_id") for p in projects]
-        if branch_reg.get("schema_version") != 1 or not isinstance(projects, list) or len(ids) != len(set(ids)):
-            errors.append(f"{branch_reg_path} invalid or duplicate project_id")
+        if not isinstance(branch_reg, dict):
+            raise ValueError("registry must be a JSON object")
+        projects = branch_reg.get("projects")
+        if type(branch_reg.get("schema_version")) is not int or branch_reg["schema_version"] != 1 or not isinstance(projects, list):
+            errors.append(f"{branch_reg_path} invalid schema_version or projects list")
+        else:
+            ids = []
+            for idx, entry in enumerate(projects):
+                if not isinstance(entry, dict) or not isinstance(entry.get("project_id"), str) or not entry["project_id"]:
+                    errors.append(f"{branch_reg_path} entries[{idx}] invalid project_id")
+                else:
+                    ids.append(entry["project_id"])
+            if len(ids) != len(set(ids)):
+                errors.append(f"{branch_reg_path} duplicate project_id")
+            tracked_ids = set(ids)
     except (OSError, ValueError, json.JSONDecodeError) as exc:
         errors.append(f"{branch_reg_path} invalid: {exc}")
+
+    local_branch_reg_path = layout.local_branch_registry_path
+    if not portable:
+        try:
+            local_reg = read_optional_json(root, local_branch_reg_path)
+            if local_reg is not JSON_MISSING:
+                if not isinstance(local_reg, dict):
+                    raise ValueError("registry must be a JSON object")
+                local_projects = local_reg.get("projects")
+                if type(local_reg.get("schema_version")) is not int or local_reg["schema_version"] != 1 or not isinstance(local_projects, list):
+                    errors.append(f"{local_branch_reg_path} invalid schema_version or projects list")
+                else:
+                    local_ids = []
+                    for idx, entry in enumerate(local_projects):
+                        if not isinstance(entry, dict) or not isinstance(entry.get("project_id"), str) or not entry["project_id"]:
+                            errors.append(f"{local_branch_reg_path} entries[{idx}] invalid project_id")
+                        else:
+                            local_ids.append(entry["project_id"])
+                    if len(local_ids) != len(set(local_ids)):
+                        errors.append(f"{local_branch_reg_path} duplicate project_id")
+                    overlap = sorted(tracked_ids & set(local_ids))
+                    if overlap:
+                        errors.append(f"{local_branch_reg_path} duplicates tracked project_id(s): {overlap}")
+        except (OSError, ValueError, json.JSONDecodeError) as exc:
+            errors.append(f"{local_branch_reg_path} invalid: {exc}")
 
     cfg_dir = layout.config_dir
     include_local = not portable
@@ -330,7 +369,7 @@ def _check_registry_invariants(root, layout=None, *, portable=False):
         if (root / mech_rel).is_file():
             try:
                 mech = read_json(root, mech_rel)
-                if mech.get("schema_version") != 1 or not isinstance(mech.get("clusters"), list):
+                if not isinstance(mech, dict) or type(mech.get("schema_version")) is not int or mech.get("schema_version") != 1 or not isinstance(mech.get("clusters"), list):
                     errors.append("MECHANISM_REGISTRY_V0.1.json invalid structure")
             except (OSError, ValueError, json.JSONDecodeError) as exc:
                 errors.append(f"MECHANISM_REGISTRY_V0.1.json invalid: {exc}")
@@ -587,6 +626,68 @@ def _iter_json_items(node, key_hint=None):
         yield key_hint, node
 
 
+_ONBOARDING_PROJECTIONS = (
+    ".agents/skills/apwu-new/SKILL.md",
+    ".opencode/commands/apwu-new.md",
+)
+_ONBOARDING_GUARDRAIL_TERMS = (
+    "doctor",
+    "Gate 1",
+    "Gate 2",
+    "Data-Egress",
+    "--bootstrap",
+    "--approve-gate1",
+    "READY_WITH_LIMITATIONS",
+    "BLOCKED",
+    "data",
+)
+
+
+def _strip_frontmatter(text):
+    lines = text.splitlines()
+    if lines and lines[0].rstrip() == "---":
+        for idx in range(1, len(lines)):
+            if lines[idx].rstrip() == "---":
+                return "\n".join(lines[idx + 1:]), True
+        return "", False
+    return text, True
+
+
+def _check_onboarding_projections(root, layout=None):
+    """Always-on Q19 guard: verify onboarding projection SHA-256 headers and Markdown body guardrails."""
+    layout = layout or detect_layout(root)
+    spec_rel = "docs/new-onboarding.md" if layout.mode == "oss" else "01_ARCHITECTURE/NEW_ONBOARDING.md"
+    spec_path = root / spec_rel
+    proj_paths = [(rel, root / rel) for rel in _ONBOARDING_PROJECTIONS]
+    is_full_apwu_repo = (
+        (root / layout.presets_dir / "presets_manifest.json").is_file()
+        or (layout.mode == "oss" and (root / "wb.py").is_file())
+    )
+    if not is_full_apwu_repo and not spec_path.exists() and not any(p.exists() or p.is_symlink() for _, p in proj_paths):
+        return []
+    findings = []
+    if spec_path.is_symlink() or is_junction(spec_path) or not spec_path.is_file():
+        return [f"ONBOARDING_SPEC_MISSING: {spec_rel}"]
+    expected_sha = hashlib.sha256(spec_path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+    expected_header = f"# GENERATED FROM {spec_rel} sha256={expected_sha}"
+    for rel, ppath in proj_paths:
+        if ppath.is_symlink() or is_junction(ppath) or not ppath.is_file():
+            findings.append(f"ONBOARDING_PROJECTION_MISSING: {rel}")
+            continue
+        text = ppath.read_text(encoding="utf-8-sig")
+        if expected_header not in text.splitlines()[:15]:
+            findings.append(f"ONBOARDING_PROJECTION_SHA_DRIFT: {rel} (expected {expected_header})")
+        body, frontmatter_closed = _strip_frontmatter(text)
+        if not frontmatter_closed:
+            findings.append(f"ONBOARDING_PROJECTION_UNCLOSED_FRONTMATTER: {rel}")
+            continue
+        visible_body = re.sub(r"<!--.*?-->", "", body, flags=re.DOTALL)
+        missing_terms = [term for term in _ONBOARDING_GUARDRAIL_TERMS if term not in visible_body]
+        if missing_terms:
+            findings.append(f"ONBOARDING_PROJECTION_BODY_DRIFT [{rel}]: missing {missing_terms}")
+    return findings
+
+
 def _check_forbidden_model_aliases_oss(root):
     """Guard active OSS docs and config against opaque non-policy model aliases."""
     findings = []
@@ -784,10 +885,15 @@ def lint(root, *, check_bridges=False, check_diff=False, allow_locked_job=False,
     record("L04_NO_CORE_DUPLICATION_IN_BRANCHES", _check_no_core_duplication(root_path, layout, include_local=include_local))
     record("L05_NO_DOMAIN_LEAKAGE_IN_CORE", _check_domain_leakage(root_path, layout, include_local=include_local))
     if layout.mode == "oss":
-        record("L06_FORBIDDEN_MODEL_ALIASES", _check_forbidden_model_aliases_oss(root_path))
+        l06_issues = _check_forbidden_model_aliases_oss(root_path) + _check_onboarding_projections(root_path, layout)
+        record("L06_FORBIDDEN_MODEL_ALIASES", l06_issues)
     else:
-        record("L06_ADE_BRIDGE_HYGIENE", _check_bridge_hygiene(root_path, bridge_dirs=bridge_dirs),
-               warn_only=not check_bridges)
+        proj_issues = _check_onboarding_projections(root_path, layout)
+        bridge_issues = _check_bridge_hygiene(root_path, bridge_dirs=bridge_dirs)
+        if proj_issues:
+            record("L06_ADE_BRIDGE_HYGIENE", proj_issues + bridge_issues, warn_only=False)
+        else:
+            record("L06_ADE_BRIDGE_HYGIENE", bridge_issues, warn_only=not check_bridges)
 
     if not check_diff:
         record("L07_LOCKED_SURFACE_GUARD", [], skipped_note="pass --check-diff to inspect git diff")

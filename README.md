@@ -40,7 +40,14 @@ cd agentic-project-workbench-unified
 python -B wb.py --json verify-core --portable
 ```
 
-*(Use `python3` on macOS/Linux if `python` points elsewhere.)* Then open the folder in your AI assistant and say:
+*(Use `python3` on macOS/Linux if `python` points elsewhere.)* Then open the folder in your AI assistant and trigger onboarding:
+
+| Host ADE / CLI | Onboarding Trigger |
+|---|---|
+| **Antigravity IDE / OpenCode / Claude Code** | `/apwu-new` (or natural chat) |
+| **Codex CLI** | `$apwu-new` (`/` is reserved for built-in CLI commands) or natural chat |
+| **Cursor** | `@apwu-new` / `@docs/new-onboarding.md` (or `/apwu-new` if configured) or natural chat |
+| **Universal (every ADE)** | Natural chat: *"Read `AGENTS.md` and `docs/new-onboarding.md`, start APWU onboarding"* |
 
 > *"Read `AGENTS.md` and `docs/new-onboarding.md`. Help me start a new project with `/apwu-new` — ask me in plain words what I want to build, suggest safe default tools, and pause for my approval before writing any files."*
 

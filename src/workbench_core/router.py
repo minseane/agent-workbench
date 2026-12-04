@@ -1,6 +1,6 @@
 """All-partition Skill selection with separate local-read and native-host evidence."""
 from .host import adapter
-from .retrieval import phrase_in, search, words
+from .retrieval import _NEGATION_HEAD_RE, phrase_in, positive_query, search, words
 
 
 def _tier(item):
@@ -21,6 +21,10 @@ def _summary(item, rationale, score=None, matched=(), host_assessment="AVAILABLE
         "matched": list(matched),
         "host_assessment": host_assessment,
     }
+    if isinstance(item.get("reference_hashes"), dict):
+        summary["reference_hashes"] = dict(item["reference_hashes"])
+    if isinstance(item.get("source"), dict):
+        summary["source"] = dict(item["source"])
     return summary
 
 
@@ -187,8 +191,12 @@ def route(registry, query, *, host="codex", secondary=False, supporting=None, co
         elif item["status"] != "canonical" or item["route_enabled"] is not True:
             reject(key, "ROUTE_DISABLED", score)
             return False
+        positive_q = positive_query(query)
         anti = next(
-            (trigger for trigger in item.get("negative_triggers", []) if phrase_in(trigger, query)),
+            (
+                trigger for trigger in item.get("negative_triggers", [])
+                if phrase_in(trigger, query if _NEGATION_HEAD_RE.search(trigger) else positive_q)
+            ),
             None,
         )
         if anti:
@@ -299,7 +307,7 @@ def route(registry, query, *, host="codex", secondary=False, supporting=None, co
             or lead["score"] - runner_up["score"] <= max(0.18, lead["score"] * 0.08)
         ):
             winner, tie_rationale, tied_ids = _resolve_mechanism_tie(
-                viable, query, mechanisms, lead,
+                viable, positive_query(query), mechanisms, lead,
                 names=bool(names), same_description=bool(same_description),
             )
             if winner is None:
@@ -312,6 +320,29 @@ def route(registry, query, *, host="codex", secondary=False, supporting=None, co
                 if hit is not winner:
                     reason = "MECHANISM_TIEBREAK" if hit["item"]["id"] in tied_ids else "LOWER_SCORE"
                     reject(hit["item"]["id"], reason, hit["score"], hit["matched"])
+        elif (
+            runner_up
+            and mechanisms
+            and not lead.get("trigger")
+            and not runner_up.get("trigger")
+            and lead["matched"]
+            and lead["matched"] == runner_up["matched"]
+        ):
+            cluster_winner, tie_rationale, tied_ids = _resolve_mechanism_tie(
+                [lead, runner_up], positive_query(query), mechanisms, lead, names=True,
+            )
+            if cluster_winner is not None and (
+                cluster_winner is lead or (tie_rationale and tie_rationale.startswith("MECHANISM_DISTINCT:"))
+            ):
+                winner = cluster_winner
+                rationale = tie_rationale
+                for hit in viable:
+                    if hit is not winner:
+                        reason = "MECHANISM_TIEBREAK" if hit["item"]["id"] in tied_ids else "LOWER_SCORE"
+                        reject(hit["item"]["id"], reason, hit["score"], hit["matched"])
+            else:
+                for hit in viable[1:]:
+                    reject(hit["item"]["id"], "LOWER_SCORE", hit["score"], hit["matched"])
         else:
             for hit in viable[1:]:
                 reject(hit["item"]["id"], "LOWER_SCORE", hit["score"], hit["matched"])

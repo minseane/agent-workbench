@@ -20,9 +20,9 @@
       "base_project_type": "software-tool",
       "path": "presets/software-tool.md",
       "pdp_id": "software-tool",
-      "sha256": "8309df6f1200dae0b1b013e798c2d6d7a72782737d4441670ef9c49f0576b195",
+      "sha256": "a895af815bb860c4e689d484f58e0e08b9c8eede71ed0a92e78faa66231b6e8c",
       "tier": "DEEP",
-      "version": "1.0.0"
+      "version": "1.0.1"
     },
     {
       "base_project_type": "desktop-web-app",

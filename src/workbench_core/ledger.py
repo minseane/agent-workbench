@@ -10,7 +10,7 @@ import time
 from uuid import uuid4
 
 from .models import TOKEN
-from .paths import HEX, digest, relative
+from .paths import HEX, digest, is_junction, relative, safe_path, strict_json_loads
 
 TYPES = {"selected","read","invoked","task_tested","verified","failed","feedback"}
 CODES = {
@@ -64,24 +64,83 @@ def _read(stream):
     previous = None
     for line in stream:
         try:
-            event = json.loads(line)
+            event = strict_json_loads(line.decode("utf-8"))
+            if not isinstance(event, dict):
+                raise ValueError("ledger row must be an object")
             entry_hash = event.pop("event_hash")
             if not line.endswith(b"\n") or event["previous_hash"] != previous or digest(_serialize(event)) != entry_hash:
                 raise ValueError("invalid link")
             event["event_hash"] = entry_hash
-        except (ValueError, KeyError, TypeError, AttributeError) as exc:
+        except (ValueError, KeyError, TypeError, AttributeError, UnicodeDecodeError) as exc:
             raise ValueError("ledger chain is invalid") from exc
         rows.append(event)
         previous = entry_hash
     return rows
 
+
+def _confined_ledger_path(path, root=None):
+    target = Path(path)
+    if root is not None:
+        base = Path(root).resolve(strict=True)
+        try:
+            rel = target.relative_to(base).as_posix()
+        except ValueError as exc:
+            raise ValueError("ledger path escapes approved root") from exc
+        return safe_path(base, rel)
+    # Without an explicit root, still reject symlinks/junctions on the ledger parent and target itself.
+    for part in (target.parent, *target.parent.parents):
+        if part.is_symlink() or is_junction(part):
+            raise ValueError("ledger path traverses symlink or junction")
+    return safe_path(target.parent, target.name)
+
+
+def _open_regular_ledger(target, *, write=False, root=None):
+    base_flags = (
+        (os.O_RDWR | os.O_CREAT if write else os.O_RDONLY)
+        | getattr(os, "O_BINARY", 0)
+        | getattr(os, "O_NOFOLLOW", 0)
+        | getattr(os, "O_NONBLOCK", 0)
+    )
+    if root is not None and hasattr(os, "O_DIRECTORY") and os.name != "nt":
+        # Anchor directory traversal from trusted root handle via dir_fd on POSIX.
+        rel_parts = relative(target.relative_to(root).as_posix()).parts
+        dir_flags = os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_NOFOLLOW", 0)
+        cur_fd = os.open(root, dir_flags)
+        try:
+            for part in rel_parts[:-1]:
+                nxt_fd = os.open(part, dir_flags, dir_fd=cur_fd)
+                os.close(cur_fd)
+                cur_fd = nxt_fd
+            fd = os.open(rel_parts[-1], base_flags, 0o600, dir_fd=cur_fd)
+        finally:
+            os.close(cur_fd)
+    else:
+        fd = os.open(target, base_flags, 0o600)
+    try:
+        # Re-verify confinement after open to narrow Windows parent-swap windows.
+        _confined_ledger_path(target, root)
+        finfo = os.fstat(fd)
+        linfo = target.lstat()
+        if (not stat.S_ISREG(finfo.st_mode) or finfo.st_nlink != 1
+                or stat.S_ISLNK(linfo.st_mode)
+                or getattr(linfo, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+                or not os.path.samestat(finfo, linfo)):
+            raise ValueError("ledger requires a regular confined file without link aliases")
+        return os.fdopen(fd, "r+b" if write else "rb", buffering=0)
+    except Exception:
+        os.close(fd)
+        raise
+
+
 class Ledger:
-    def __init__(self, path):
+    def __init__(self, path, *, root=None):
         self.path = Path(path)
+        self.root = Path(root).resolve(strict=True) if root is not None else None
 
     def read(self):
+        target = _confined_ledger_path(self.path, self.root)
         try:
-            stream = self.path.open("rb", buffering=0)
+            stream = _open_regular_ledger(target, write=False, root=self.root)
         except FileNotFoundError:
             return []
         with stream, _lock(stream):
@@ -107,7 +166,8 @@ class Ledger:
                 raise ValueError(f"{event} requires typed, hash-bound evidence")
         elif observation is not None:
             raise ValueError("unexpected observation on ledger event")
-        with self.path.open("a+b", buffering=0) as stream, _lock(stream):
+        target = _confined_ledger_path(self.path, self.root)
+        with _open_regular_ledger(target, write=True, root=self.root) as stream, _lock(stream):
             rows = _read(stream)
             identity = (job_id, skill_id, host, source, version, content_hash.lower(), contract_hash)
             prior = [row for row in rows if tuple(row.get(key) for key in
@@ -122,8 +182,18 @@ class Ledger:
                          previous_hash=rows[-1]["event_hash"] if rows else None)
             entry["event_hash"] = digest(_serialize(entry))
             row = _serialize(entry) + b"\n"
-            stream.seek(0, os.SEEK_END)
-            if stream.write(row) != len(row):
-                raise OSError("short append")
-            os.fsync(stream.fileno())
+            start_offset = stream.seek(0, os.SEEK_END)
+            try:
+                written = stream.write(row)
+                if written != len(row):
+                    raise OSError("short append")
+                os.fsync(stream.fileno())
+            except Exception:
+                try:
+                    stream.seek(start_offset)
+                    stream.truncate(start_offset)
+                    os.fsync(stream.fileno())
+                except OSError:
+                    pass
+                raise
         return entry

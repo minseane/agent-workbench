@@ -120,13 +120,17 @@ _SENSITIVE_QUERY_KEYS = frozenset({
 
 def _sanitize_mcp_url(raw_url):
     text = raw_url.strip()
-    parsed = urlsplit(text)
+    try:
+        parsed = urlsplit(text)
+        port = parsed.port
+    except ValueError:
+        raise ValueError("invalid MCP URL") from None
     if not parsed.scheme or not parsed.hostname:
         return text.split("?", 1)[0].split("#", 1)[0]
     host = parsed.hostname.casefold()
     if ":" in host and not host.startswith("["):
         host = f"[{host}]"
-    netloc = f"{host}:{parsed.port}" if parsed.port is not None else host
+    netloc = f"{host}:{port}" if port is not None else host
     filtered_q = sorted(
         (k, v) for k, v in parse_qsl(parsed.query, keep_blank_values=True)
         if k.casefold() not in _SENSITIVE_QUERY_KEYS
@@ -143,7 +147,7 @@ def _mcp_identity_hash(mcp_type, descriptor):
 def parse_agy_mcp_list(stdout):
     entries = []
     saw_header = False
-    for raw in stdout.splitlines():
+    for line_no, raw in enumerate(stdout.splitlines(), 1):
         line = raw.strip()
         if not line:
             continue
@@ -152,15 +156,15 @@ def parse_agy_mcp_list(stdout):
             if len(header_parts) >= 3 and [p.upper() for p in header_parts[:3]] == ["NAME", "TYPE", "STATUS"]:
                 saw_header = True
                 continue
-            raise ValueError(f"unrecognized agy mcp list header: {line!r}")
+            raise ValueError(f"unrecognized agy mcp list header at line {line_no}")
         if set(line) <= {"-", " "}:
             continue
         parts = line.split(maxsplit=3)
         if len(parts) < 3:
-            raise ValueError(f"unrecognized agy mcp list row: {line!r}")
+            raise ValueError(f"unrecognized agy mcp list row at line {line_no}")
         name, mcp_type, status = parts[0], parts[1], parts[2]
         if mcp_type not in _VALID_MCP_TYPES or status.casefold() not in {"enabled", "disabled"}:
-            raise ValueError(f"invalid agy mcp list entry: {line!r}")
+            raise ValueError(f"invalid agy mcp list entry at line {line_no}")
         enabled = status.casefold() == "enabled"
         entries.append({
             "auth_kind": "gh_cli_dynamic" if name == "github" else None,
@@ -184,7 +188,7 @@ def parse_claude_mcp_list(stdout, *, observed_date=None):
     entries = []
     saw_empty_notice = False
     non_boilerplate = 0
-    for raw in stdout.splitlines():
+    for line_no, raw in enumerate(stdout.splitlines(), 1):
         line = raw.strip()
         if not line:
             continue
@@ -196,10 +200,15 @@ def parse_claude_mcp_list(stdout, *, observed_date=None):
         non_boilerplate += 1
         match = re.match(r"^([^\s:]+):\s+(.+?)\s+-\s+(.+)$", line)
         if not match:
-            raise ValueError(f"unrecognized claude mcp list row: {line!r}")
+            raise ValueError(f"unrecognized claude mcp list row at line {line_no}")
         name, target, status_text = match.group(1), match.group(2), match.group(3)
-        connected = bool(re.search(r"\bconnected\b", status_text, re.IGNORECASE)) and "disconnect" not in status_text.casefold()
-        mcp_type = "http" if "(HTTP)" in target or "(HTTP)" in status_text else "stdio"
+        status_low = status_text.strip().casefold()
+        negated_status = bool(
+            re.search(r"\bnot\s+connected\b|\bdisconnect|\bfail|\berror\b|\brefused\b|\btimeout\b|\boffline\b", status_low)
+        )
+        connected = (not negated_status) and bool(re.fullmatch(r"(?:[✓✔√]\s*)?connected(?:\s*\([^)]*\))?", status_low))
+        marker_match = re.search(r"\((HTTP|SSE)\)", target + " " + status_text, flags=re.IGNORECASE)
+        mcp_type = marker_match.group(1).lower() if marker_match else "stdio"
         clean_target = re.sub(r"\s*\((?:HTTP|SSE)\)\s*$", "", target.strip(), flags=re.IGNORECASE)
         descriptor = (
             {"url": _sanitize_mcp_url(clean_target)}
@@ -228,24 +237,54 @@ def parse_claude_mcp_list(stdout, *, observed_date=None):
 
 
 def parse_codex_mcp_list_json(stdout):
-    payload = json.loads(stdout)
+    from .paths import strict_json_loads
+    payload = strict_json_loads(stdout)
     if not isinstance(payload, list):
         raise ValueError("expected JSON array from codex mcp list --json")
     entries = []
-    for item in payload:
-        enabled = bool(item["enabled"])
-        transport = item.get("transport") or {}
+    for idx, item in enumerate(payload):
+        if not isinstance(item, dict):
+            raise ValueError(f"codex mcp entry[{idx}] must be a JSON object")
+        name = item.get("name")
+        enabled = item.get("enabled")
+        if not isinstance(name, str) or not name.strip():
+            raise ValueError(f"codex mcp entry[{idx}] missing valid name")
+        if type(enabled) is not bool:
+            raise ValueError(f"codex mcp entry[{idx}] enabled must be boolean")
+        transport = item.get("transport")
+        if transport is None:
+            transport = {}
+        elif not isinstance(transport, dict):
+            raise ValueError(f"codex mcp entry[{idx}] transport must be a JSON object")
         mcp_type = transport.get("type", "stdio")
+        if not isinstance(mcp_type, str) or mcp_type not in _VALID_MCP_TYPES:
+            raise ValueError(f"codex mcp entry[{idx}] invalid transport type")
         if transport.get("url"):
             id_hash = _mcp_identity_hash(mcp_type, {"url": _sanitize_mcp_url(str(transport["url"]))})
         elif transport.get("command") is not None:
-            id_hash = _mcp_identity_hash(
-                mcp_type,
-                {
-                    "command": str(transport.get("command")),
-                    "args": [str(arg) for arg in (transport.get("args") or ())],
-                },
-            )
+            env_obj = transport.get("env")
+            env_hashes = None
+            if env_obj is not None:
+                if not isinstance(env_obj, dict):
+                    raise ValueError(f"codex mcp entry[{idx}] transport.env must be a JSON object")
+                env_hashes = {
+                    str(k): hashlib.sha256(str(v).encode("utf-8")).hexdigest()
+                    for k, v in sorted(env_obj.items(), key=lambda pair: str(pair[0]))
+                }
+            env_vars = transport.get("env_vars")
+            if env_vars is not None and (not isinstance(env_vars, list) or not all(isinstance(v, str) for v in env_vars)):
+                raise ValueError(f"codex mcp entry[{idx}] transport.env_vars must be a list of strings")
+            descriptor = {
+                "command": str(transport.get("command")),
+                "args": [str(arg) for arg in (transport.get("args") or ())],
+            }
+            if transport.get("cwd") is not None:
+                descriptor["cwd"] = str(transport.get("cwd"))
+            if env_hashes is not None:
+                descriptor["env_hashes"] = env_hashes
+            if env_vars is not None:
+                descriptor["env_vars"] = sorted(env_vars)
+            id_hash = _mcp_identity_hash(mcp_type, descriptor)
         else:
             id_hash = None
         entries.append({
@@ -255,7 +294,7 @@ def parse_codex_mcp_list_json(stdout):
             "handshake": "DISABLED" if not enabled else "UNTESTED",
             "host": "codex",
             "identity_hash": id_hash,
-            "name": item["name"],
+            "name": name,
             "source": "user_config",
             "type": mcp_type,
             "verified_at": None,
@@ -353,11 +392,12 @@ def _probe_clis(observed_date, *, runner=None, os_name=None, workspace=None, inc
     return entries
 
 
-def _read_registry_prefer_local(root, kind):
+def _read_registry_prefer_local(root, kind, *, target="local"):
     cfg_dir = detect_layout(root).config_dir
-    local_rel = f"{cfg_dir}/{kind}_registry.local.json"
-    if (Path(root) / local_rel).is_file():
-        return read_json(root, local_rel)
+    if target == "local":
+        local_rel = f"{cfg_dir}/{kind}_registry.local.json"
+        if (Path(root) / local_rel).is_file():
+            return read_json(root, local_rel)
     return read_json(root, f"{cfg_dir}/{kind}_registry.json")
 
 
@@ -383,8 +423,8 @@ def sync_capabilities(root, *, dry_run=True, today=None, runner=None, target="lo
         raise ValueError(f"unsupported sync target: {target!r}")
     observed_date = today or date.today().isoformat()
     run = runner or (lambda exe, args, timeout=15: _run_probe(exe, args, timeout=timeout, workspace=root))
-    old_mcp = _read_registry_prefer_local(root, "mcp")
-    old_cli = _read_registry_prefer_local(root, "cli")
+    old_mcp = _read_registry_prefer_local(root, "mcp", target=target)
+    old_cli = _read_registry_prefer_local(root, "cli", target=target)
 
     parsers = {
         "agy": parse_agy_mcp_list,
@@ -400,10 +440,10 @@ def sync_capabilities(root, *, dry_run=True, today=None, runner=None, target="lo
         if rc == 0 and stdout.strip():
             try:
                 probed_by_host[host] = parsers[parser_key](stdout)
-            except (ValueError, json.JSONDecodeError) as exc:
-                probe_warnings.append(f"{host}: parse error from `{exe} {' '.join(args)}`: {exc}")
+            except (ValueError, json.JSONDecodeError):
+                probe_warnings.append(f"{host}: parse error from `{exe} {' '.join(args)}` (INVALID_PROBE_OUTPUT)")
         else:
-            probe_warnings.append(f"{host}: probe `{exe} {' '.join(args)}` failed (rc={rc}): {stderr.strip()}")
+            probe_warnings.append(f"{host}: probe `{exe} {' '.join(args)}` failed (rc={rc})")
 
     merged_mcp, mcp_totals = _merge_mcp_entries(old_mcp["entries"], probed_by_host)
     new_mcp = {

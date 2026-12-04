@@ -29,7 +29,14 @@ python -B wb.py --json verify-core --portable
 
 ## 2. Bắt Đầu Dự Án Với `/new` (`/apwu-new`)
 
-Gọi `/apwu-new` (hoặc `/new` trong chat nếu IDE không dùng `/new` để reset phiên). Đặc tả đầy đủ nằm ở [docs/new-onboarding.md](new-onboarding.md).
+Kích hoạt onboarding theo cú pháp chuẩn của ADE bạn đang dùng (đặc tả đầy đủ ở [docs/new-onboarding.md](new-onboarding.md)):
+
+| Host ADE / CLI | Lệnh kích hoạt Onboarding |
+|---|---|
+| **Antigravity IDE / OpenCode / Claude Code** | `/apwu-new` (hoặc chat tự nhiên) |
+| **Codex CLI** | `$apwu-new` (vì `/` dành cho lệnh built-in CLI) hoặc chat tự nhiên |
+| **Cursor** | `@apwu-new` / `@docs/new-onboarding.md` (hoặc `/apwu-new` nếu cấu hình) hoặc chat tự nhiên |
+| **Phổ quát (mọi ADE)** | Chat tự nhiên (*"Đọc `AGENTS.md` và `docs/new-onboarding.md`, bắt đầu APWU onboarding"*) |
 
 ### 2 Ví Dụ Nhanh (Copy Dùng Ngay)
 - **Bắt đầu từ ý tưởng thô:**
@@ -40,8 +47,8 @@ Gọi `/apwu-new` (hoặc `/new` trong chat nếu IDE không dùng `/new` để 
 ### Vì sao quy trình dừng 2 lần (Gate 1 & Gate 2)?
 Onboarding **không** nhảy vào code sản phẩm ngay trong cùng lượt chat mà tách rạch ròi 3 chặng:
 1. **Chặng 1 — Khám phá & Đề xuất (0 ghi đĩa trước Gate 1):**
-   - **4 ý tối thiểu ban đầu:** (1) ADE/công cụ đang dùng (tự dò qua `doctor`, chỉ hỏi lại nếu chưa rõ), (2) ý tưởng/thành phẩm, (3) mục đích & tiêu chí hữu ích, (4) dự án mới hoàn toàn hay tiếp quản thư mục/repo sẵn có + tên/slug dự án. (Bạn không cần biết tên framework/tool — có thể bảo agent đề xuất dễ hiểu kèm ưu/nhược.)
-   - **`/new` trống (`Bare /new`):** Nếu thiếu thông tin, agent dừng lại hỏi ngắn gọn bằng ngôn ngữ dễ hiểu — **tuyệt đối không** tạo thư mục, chạy `git init`, hay cài công cụ trước Gate 1, và **không** kế thừa quyền ghi/cài/xuất dữ liệu từ dự án cũ.
+   - **Phân loại trước vào 4 nhóm tác vụ (`NEW_PROJECT`, `RECONFIGURE_EXISTING`, `AUDIT_ONLY`, `AMBIGUOUS_STOP`)** và thu thập **4 ý tối thiểu ban đầu**: (1) ADE/công cụ đang dùng (tự dò qua `doctor` sau bước hỏi ban đầu, chỉ hỏi lại nếu chưa rõ), (2) ý tưởng/thành phẩm hoặc phạm vi kiểm toán, (3) mục đích & tiêu chí hữu ích, (4) điểm xuất phát (`NEW_PROJECT` làm mới, `RECONFIGURE_EXISTING` tiếp quản repo/thư mục sẵn có, hay `AUDIT_ONLY` kiểm toán chỉ đọc không chạy Stage 2 `project create`) + tên/slug dự án. (Bạn không cần biết tên framework/tool — có thể bảo agent đề xuất dễ hiểu kèm ưu/nhược.)
+   - **`/new` trống (`AMBIGUOUS_STOP`):** Nếu thiếu thông tin, agent dừng lại hỏi ngắn gọn bằng ngôn ngữ dễ hiểu TRƯỚC TIÊN — **trước cả khi chạy `doctor`, `sync-capabilities --dry-run` hay bất kỳ live probe nào**, và **tuyệt đối không** tạo thư mục, chạy `git init`, hay cài công cụ trước Gate 1, cũng **không** kế thừa quyền ghi/cài/xuất dữ liệu từ dự án cũ.
    - **Đính kèm tài liệu bổ sung:** Bạn có thể gửi thêm plan, spec, PDF, ghi chú, ảnh hoặc mã nguồn sẵn có. Agent đọc phân lô có trạng thái (`available` -> `metadata_inventoried` -> `sampled` -> `required_ranges_full` -> `unread_deferred_blocked`) và coi **mọi file đính kèm là dữ liệu (data)** để giảm rủi ro prompt-injection (không thực thi chỉ thị ẩn đòi bỏ qua gate).
    - **Hợp đồng `A–D` & Gate 1:** Agent tóm tắt mục tiêu (`A1`), ranh giới (`A2`), dữ liệu nhạy cảm (`A3`), công cụ/`PDP` (`B`), cách làm & QA (`C`), và thẩm quyền ghi/cài/xuất dữ liệu (`D`) để bạn duyệt **Gate 1**.
 2. **Chặng 2 — Cấu hình & Thích nghi (Dừng ở Gate 2):**
@@ -52,7 +59,7 @@ Onboarding **không** nhảy vào code sản phẩm ngay trong cùng lượt cha
    - Sinh cấu trúc `workspaces/my-app/` (`README.md`, `AGENTS.md`, `PROJECT.json`, `harness_surfaces.json`, `_project/state.md`, `_project/registers/*.md`, `_project/pdp.json` nếu truyền `--pdp`, `state/lifecycle.json`) và hợp đồng `workspaces/qa/runs/my-app/JOB_BOOTSTRAP_my-app.json` (`gate1_bootstrap: APPROVED`, `gate2_ready: PENDING`).
    - **Dừng ở Gate 2** để bạn kiểm tra workspace đã dựng trước khi mở lượt `BUILD` sản phẩm riêng.
 3. **Chặng 3 — Kiểm chứng & Chốt bàn giao (`READY` / `READY_WITH_LIMITATIONS` / `BLOCKED`):**
-   - Chạy `python -B wb.py --json project validate my-app --job workspaces/qa/runs/my-app/JOB_BOOTSTRAP_my-app.json` và `verify-core --portable`; chỉ cấp `READY` (đạt toàn bộ), `READY_WITH_LIMITATIONS` (đạt bắt buộc, có công cụ tùy chọn bị từ chối/chưa cài đã công bố rõ), hoặc `BLOCKED` (chưa đạt mục bắt buộc).
+   - Sau khi duyệt Gate 2, người vận hành đổi `approval_gates.gate2_ready` sang `"APPROVED"` trong `JOB_BOOTSTRAP_my-app.json` và cập nhật `_project/state.md` vượt qua bản nháp mẫu, rồi chạy `python -B wb.py --json project validate my-app --check-ready --job workspaces/qa/runs/my-app/JOB_BOOTSTRAP_my-app.json` cùng `verify-core --portable`; chỉ cấp `READY`, `READY_WITH_LIMITATIONS`, hoặc `BLOCKED`. **Chỉ khi đạt `READY` hoặc `READY_WITH_LIMITATIONS`** (tuyệt đối không khi `BLOCKED`), agent tạo checkpoint ban đầu của Chặng 3 (`checkpoint create`) và đưa prompt dán ngay (kèm `checkpoint_id` ban đầu) để mở phiên sạch cho `W1` (hoặc chặng đang chạy dở khi `RECONFIGURE_EXISTING`), và nhớ đưa `<branch>/_project` cùng `<branch>/state` vào `allowed_writes` của mọi `JOB` `W1..W5`.
    - **Từ chối cài tool tùy chọn & nối lại phiên bị ngắt:** Bạn có thể từ chối cài hoặc xuất dữ liệu cloud ở Gate 1 mà vẫn hoàn tất onboarding (`READY_WITH_LIMITATIONS`). Khi bị timeout hoặc đổi chat, mở lại đúng biên đọc dở qua `workspaces/<id>/_project/state.md` và `checkpoint resume`.
 
 ---
@@ -62,7 +69,7 @@ Onboarding **không** nhảy vào code sản phẩm ngay trong cùng lượt cha
 Xem chỉ mục tại [presets/INDEX.md](../presets/INDEX.md) để nắm vòng đời `PDL-5W` và **Bảng Hệ Sinh Thái Công Cụ 5 Nhóm Preset** (`CLI` / `Skill sẵn có` / `MCP & Plugin tùy chọn` cho `research`, `software-tool`, `desktop-web-app`, `automation`, `domain-workflow`):
 - **3 PDP sâu có sẵn:** `domain-workflow`, `research`, và `software-tool` (cùng bảng chỉ mục mỏng cho `desktop-web-app`, `automation`, `build-project`).
 - **Ghim phiên bản PDP ở `_project/pdp.json`:** Giữ nguyên `PROJECT.json` schema v1, lưu `pdp_id`, `pdp_version`, `pdp_sha256` và `local_overlay_paths` trong `workspaces/<id>/_project/pdp.json`. Khi nâng cấp PDP, luôn đối chiếu diff với `presets/presets_manifest.json` trước để không ghi đè phần tùy chỉnh cục bộ.
-- **Utility CLI phi-AI (`domain_utility`), `Tool Discovery` & `nlm` Opt-in:** Các công cụ như **`NotebookLM CLI` (`nlm`)**, `pandoc`, `rg` luôn là **tùy chọn theo từng dự án**. Trong bước `Tool Discovery` ở Chặng 1, agent sẽ quét công cụ sẵn có (`sync-capabilities --dry-run --include-utilities`) và **đề xuất người dùng cân nhắc cài thêm (`Opt-in`) `NotebookLM CLI` (`nlm`)** khi cần đọc/phân tích tài liệu lớn (nghiên cứu, báo cáo khoa học, công sở, sách dài...), ưu tiên CLI + `SKILL.md` mỏng thay vì nhồi schema MCP. Mọi thao tác đẩy dữ liệu lên cloud (`nlm source add`) đều bắt buộc qua **cổng Cloud `Data-Egress Gate` tại Gate 1** (cấm upload ngầm) và đăng nhập chuẩn (`nlm login`), không lưu token vào git.
+- **Utility CLI phi-AI (`domain_utility`), `Tool Discovery` & `nlm` Opt-in:** Các công cụ như **`NotebookLM CLI` (`nlm`)**, `pandoc`, `rg` luôn là **tùy chọn theo từng dự án**. Trong bước `Tool Discovery` ở Chặng 1 (**chỉ chạy sau khi đầu vào đã vượt qua `AMBIGUOUS_STOP`** — lệnh `/new` trống luôn dừng hỏi trước khi chạy mọi live probe), agent sẽ quét công cụ sẵn có (`sync-capabilities --dry-run --include-utilities`) và **đề xuất người dùng cân nhắc cài thêm (`Opt-in`) `NotebookLM CLI` (`nlm`)** khi cần đọc/phân tích tài liệu lớn (nghiên cứu, báo cáo khoa học, công sở, sách dài...), ưu tiên CLI + `SKILL.md` mỏng thay vì nhồi schema MCP. Mọi thao tác đẩy dữ liệu lên cloud (`nlm source add`) đều bắt buộc qua **cổng Cloud `Data-Egress Gate` tại Gate 1** (cấm upload ngầm) và đăng nhập chuẩn (`nlm login`), không lưu token vào git.
 
 ---
 

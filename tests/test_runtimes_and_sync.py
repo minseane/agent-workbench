@@ -34,13 +34,57 @@ class RuntimesAndSyncTests(unittest.TestCase):
             ROOT,
             which_fn=lambda exe: f"/usr/bin/{exe}" if "codex" in exe else None,
             os_name="posix",
+            active_host="antigravity",
         )
         self.assertEqual(chain["selected"], "codex")
-        self.assertEqual(chain["provenance"], "CROSS_MODEL")
+        self.assertEqual(chain["provenance"], "EXTERNAL_CLI_CANDIDATE")
+        self.assertEqual(chain["evidence_status"], "PLANNED_FROM_EXECUTABLE_PRESENCE")
 
-        fallback = resolve_qa_runtime(ROOT, which_fn=lambda _exe: None, os_name="posix")
+        same_host = resolve_qa_runtime(
+            ROOT,
+            which_fn=lambda exe: f"/usr/bin/{exe}" if "codex" in exe else None,
+            os_name="posix",
+            active_host="codex",
+        )
+        self.assertEqual(same_host["selected"], "codex")
+        self.assertEqual(same_host["provenance"], "SAME_HOST_CLI_CANDIDATE")
+
+        # Q06: when both CLIs are present and active_host is codex, prefer distinct external CLI (claude-code)
+        prefer_other = resolve_qa_runtime(
+            ROOT,
+            which_fn=lambda exe: f"/usr/bin/{exe}" if exe in {"codex", "claude"} else None,
+            os_name="posix",
+            active_host="codex",
+        )
+        self.assertEqual(prefer_other["selected"], "claude-code")
+        self.assertEqual(prefer_other["provenance"], "EXTERNAL_CLI_CANDIDATE")
+
+        # Q06/Q12: write-only opencode is never selected for read-only QA
+        reject_opencode = resolve_qa_runtime(
+            ROOT,
+            preferred_chain=("opencode",),
+            which_fn=lambda exe: f"/usr/bin/{exe}",
+            os_name="posix",
+            active_host="antigravity",
+        )
+        self.assertEqual(reject_opencode["selected"], "antigravity-blind-subagent")
+        self.assertEqual(reject_opencode["attempted"][0]["status"], "UNSUPPORTED_READ_ONLY")
+
+        fallback = resolve_qa_runtime(
+            ROOT, which_fn=lambda _exe: None, os_name="posix", active_host="antigravity"
+        )
         self.assertEqual(fallback["selected"], "antigravity-blind-subagent")
         self.assertEqual(fallback["provenance"], "FRESH_CONTEXT_SAME_HOST")
+
+        manual = resolve_qa_runtime(
+            ROOT,
+            which_fn=lambda _exe: None,
+            os_name="posix",
+            active_host="codex",
+            active_host_source="LEGACY_FALLBACK_UNSPECIFIED",
+        )
+        self.assertEqual(manual["selected"], "manual-fresh-session-review")
+        self.assertEqual(manual["provenance"], "MANUAL_FRESH_CONTEXT_REQUIRED")
 
         for alias in ("flash", "flash_lite", "pro"):
             with self.assertRaisesRegex(ValueError, "forbidden opaque model alias"):

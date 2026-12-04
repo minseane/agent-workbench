@@ -3,9 +3,11 @@ import argparse
 from base64 import b64encode
 from dataclasses import asdict
 import json
+import os
 import re
 from pathlib import Path
 from pprint import pprint
+import stat
 import sys
 import unittest
 
@@ -21,9 +23,10 @@ from .models import Job
 from .orchestration import TRANSITIONS, FileEvidence, Task, TaskStore, WorkPackage
 from .projects import (
     FACTORY, PROJECTS, PROJECT_TYPES, REGISTRY, ProjectFactory, ProjectManifest,
-    bootstrap_job_contract, branch_relative, confined, evidence_path, file_hash, slug,
+    _validate_comm_mode, bootstrap_job_contract, branch_relative, confined,
+    evidence_path, file_hash, slug, validate_project_slug, workspace_lock,
 )
-from .paths import digest, json_bytes, read_json, relative, stable_read, within
+from .paths import digest, json_bytes, read_json, relative, stable_read, strict_json_loads, within
 from .router import route
 from .skills_sync import list_curated_sources, sync_curated_source
 from .sync_capabilities import sync_capabilities
@@ -63,8 +66,9 @@ def _routing_context():
         else None
     )
     valid_scopes = (
-        catalog.valid_project_scopes(ROOT)
-        if (ROOT / LAYOUT.branch_registry_path).is_file()
+        catalog.valid_project_scopes(ROOT, include_local=True)
+        if ((ROOT / LAYOUT.branch_registry_path).is_file()
+            or (ROOT / LAYOUT.local_branch_registry_path).is_file())
         else None
     )
     scope_aliases_path = f"{LAYOUT.config_dir}/scope_aliases.json"
@@ -98,12 +102,27 @@ def _selection(index, skill_id, host):
     _bind_selection(item, original)
     return item
 
+def _is_stage3_receipt_path(rel, layout):
+    """Return True iff rel resides under <qa_runs_dir>/<project_id>/stage3/... (writable Stage 3 receipt dir)."""
+    if not within(rel, [layout.qa_runs_dir]):
+        return False
+    rel_parts = relative(rel).parts
+    qa_runs_len = len(relative(layout.qa_runs_dir).parts)
+    sub_parts = rel_parts[qa_runs_len:]
+    return len(sub_parts) >= 2 and sub_parts[1].casefold() == "stage3"
+
+
 def _job(path):
-    qa_dir = detect_layout(ROOT).qa_dir
+    layout = detect_layout(ROOT)
+    qa_dir = layout.qa_dir
     rel = _scope(path, qa_dir, ".json")
+    if _is_stage3_receipt_path(rel, layout):
+        raise ValueError("JOB contract must not reside inside writable stage3 directory")
     if not re.fullmatch(r"(?i)job(?:[-_][a-z0-9_.-]+)?\.json", Path(rel).name):
         raise ValueError(f"JOB contract must be stored under {qa_dir} with a JOB*.json filename")
-    value = Job.from_dict(json.loads(confined(ROOT, rel).read_text(encoding="utf-8-sig")))
+    confined(ROOT, rel)
+    raw_bytes, _ = stable_read(ROOT, rel)
+    value = Job.from_dict(strict_json_loads(raw_bytes.decode("utf-8-sig")))
     if not value.allows(rel):
         raise ValueError("JOB must allow reading its own contract")
     return value
@@ -156,6 +175,14 @@ def _add_project_commands(commands):
         sub = project.add_parser(action)
         if action != "list":
             sub.add_argument("project_id")
+        else:
+            sub.add_argument("--portable", action="store_true",
+                             help="List tracked seed projects only (ignore git-ignored .local.json)")
+        if action == "validate":
+            sub.add_argument("--check-pdp", action="store_true",
+                             help="Verify optional _project/pdp.json pin against presets_manifest.json and preset SHA-256")
+            sub.add_argument("--check-ready", action="store_true",
+                             help="Verify Stage 3 READY contract (--check-pdp, gate2_ready == APPROVED, and updated _project/state.md)")
         sub.add_argument("--job", required=True)
     create = project.add_parser("create")
     create.add_argument("project_id")
@@ -168,6 +195,8 @@ def _add_project_commands(commands):
         "--comm-mode",
         help="Optional per-project communication mode ('off' or 'tech=<vibe|balanced|expert>, domain=<newcomer|familiar|expert>')",
     )
+    create.add_argument("--track-registry", action="store_true",
+                        help="Opt in to register this project in the tracked seed registry instead of git-ignored .local.json")
     create.add_argument("--job")
     create.add_argument("--gate")
     create.add_argument("--bootstrap", action="store_true",
@@ -183,12 +212,12 @@ def _add_project_commands(commands):
     _require_write_args(lifecycle)
 
     task = commands.add_parser("task").add_subparsers(dest="action", required=True)
-    for action in ("list", "add", "ready", "transition", "integrate"):
+    for action in ("list", "add", "ready", "transition", "integrate", "recover"):
         sub = task.add_parser(action)
         sub.add_argument("--project", dest="project_id", required=True)
         if action in {"list", "ready"}:
             sub.add_argument("--job", required=True)
-        if action in {"add", "transition", "integrate"}:
+        if action in {"add", "transition", "integrate", "recover"}:
             sub.add_argument("--task", dest="task_id", required=True)
             _require_write_args(sub)
         if action == "add":
@@ -207,6 +236,10 @@ def _add_project_commands(commands):
         if action == "integrate":
             sub.add_argument("--actor", required=True)
             sub.add_argument("--promote", action="append", default=[], metavar="SOURCE=DESTINATION")
+        if action == "recover":
+            sub.add_argument("--to", choices=("REJECTED", "CANCELLED"), required=True)
+            sub.add_argument("--reason", required=True)
+            sub.add_argument("--actor", required=True)
 
     checkpoint = commands.add_parser("checkpoint").add_subparsers(dest="action", required=True)
     for action in ("create", "resume"):
@@ -321,7 +354,7 @@ def _save_receipt(path, result):
 def _log(path):
     target = confined(ROOT, path)
     target.parent.mkdir(parents=True, exist_ok=True)
-    return Ledger(confined(ROOT, path))
+    return Ledger(confined(ROOT, path), root=ROOT)
 
 def _contract_hash(contract):
     return digest(json_bytes(asdict(contract)))
@@ -389,7 +422,7 @@ def _workflow(args, index, contract):
 def _verify(args):
     contract = _job(args.job)
     receipt, ledger = _evidence_paths(args, contract)
-    log = Ledger(confined(ROOT, ledger)) if ledger else None
+    log = Ledger(confined(ROOT, ledger), root=ROOT) if ledger else None
     events = {}
     contract_hash = _contract_hash(contract)
     if log:
@@ -431,7 +464,7 @@ def _ledger(args, index_path):
             raise ValueError("ledger list requires --job")
         if not _job(args.job).allows(path):
             raise ValueError("JOB does not allow reading this ledger")
-        return {"events":Ledger(confined(ROOT, path)).read()}, 0
+        return {"events":Ledger(confined(ROOT, path), root=ROOT).read()}, 0
     if not args.job or not args.skill or not args.evidence:
         raise ValueError("ledger write requires --job, --skill and --evidence")
     contract = _job(args.job)
@@ -446,7 +479,7 @@ def _ledger(args, index_path):
             raise ValueError("feedback requires --code")
         event = _log(path).append("feedback", outcome="RECORDED", notes=args.code, **fields)
     else:
-        evidence = json.loads(data)
+        evidence = strict_json_loads(data.decode("utf-8-sig"))
         identity = {key:fields[key] for key in ("job_id","skill_id","host","content_hash","contract_hash")}
         if any(evidence.get(key) != value for key, value in identity.items()):
             raise ValueError("observation evidence identity mismatch")
@@ -475,6 +508,7 @@ def _project_dispatch(args):
     projects_dir = factory.projects_dir
     templates_dir = factory.templates_dir
     registry_path = factory.registry_path
+    local_registry_path = factory.local_registry_path
 
     def read_parent(contract, path):
         _authorize_read(contract, path)
@@ -484,9 +518,17 @@ def _project_dispatch(args):
         if contract.project != "PROJECT-WORKBENCH":
             raise ValueError("project list requires a parent Project Workbench JOB")
         read_parent(contract, registry_path)
-        return [asdict(project) for project in factory.list()]
+        list_factory = ProjectFactory(
+            ROOT,
+            include_local=not args.portable,
+            authorize_read=lambda path: read_parent(contract, path),
+        )
+        return [asdict(project) for project in list_factory.list(include_local=not args.portable)]
 
     if args.command == "project" and args.action == "create":
+        validate_project_slug(args.project_id, factory.layout)
+        if args.comm_mode is not None:
+            _validate_comm_mode(args.comm_mode)
         manifest = ProjectManifest(
             args.project_id, args.project_type, args.name, args.objective, args.owner,
             integrator=args.integrator, memory_ref=args.memory_ref,
@@ -499,44 +541,127 @@ def _project_dispatch(args):
             qa_branch_dir = f"{factory.layout.qa_runs_dir}/{manifest.project_id}"
             default_job_rel = f"{qa_branch_dir}/JOB_BOOTSTRAP_{manifest.project_id}.json"
             job_rel = _scope(args.bootstrap_job_out or default_job_rel, qa_branch_dir, ".json")
-            if within(job_rel, [f"{qa_branch_dir}/stage3"]):
+            if _is_stage3_receipt_path(job_rel, factory.layout):
                 raise ValueError("bootstrap JOB contract must not be placed inside writable stage3 directory")
             if not re.fullmatch(r"(?i)job(?:[-_][a-z0-9_.-]+)?\.json", Path(job_rel).name):
                 raise ValueError(f"bootstrap JOB contract must be stored under {qa_branch_dir} with a JOB*.json filename")
-            job_target = confined(ROOT, job_rel)
-            if job_target.exists():
-                raise ValueError(f"bootstrap JOB file already exists: {job_rel}")
             bootstrap_dict = bootstrap_job_contract(factory.layout, manifest, job_rel, pdp_id=args.pdp)
             Job.from_dict(bootstrap_dict)
-            root_resolved = Path(ROOT).resolve(strict=True)
-            created_dirs = []
-            cursor = job_target.parent
-            while cursor != root_resolved and cursor != cursor.parent:
-                if not cursor.exists():
-                    created_dirs.append(cursor)
-                cursor = cursor.parent
-            job_target.parent.mkdir(parents=True, exist_ok=True)
-            created_job_file = False
-            try:
-                with confined(ROOT, job_rel).open("xb") as stream:
-                    created_job_file = True
-                    stream.write(json_bytes(bootstrap_dict))
-                created = factory.create(manifest, pdp_id=args.pdp, comm_mode=args.comm_mode)
-            except Exception:
-                if created_job_file:
-                    job_target.unlink(missing_ok=True)
-                for created_dir in created_dirs:
+            job_target = confined(ROOT, job_rel)
+            tmp_rel = job_rel + ".tmp"
+            tmp_target = confined(ROOT, tmp_rel)
+            reused_existing_job = False
+            with workspace_lock(ROOT, factory.registry_lock_path) as reg_lock_token:
+                if manifest.project_id in factory._registry(include_local=True):
+                    raise ValueError(
+                        f"project '{manifest.project_id}' is already registered; refusing bootstrap ({job_rel})"
+                    )
+                if confined(ROOT, f"{projects_dir}/{manifest.project_id}").exists():
+                    raise ValueError(
+                        f"unregistered orphan workspace directory already exists for '{manifest.project_id}'; "
+                        "inspect or move it manually before retrying"
+                    )
+                try:
+                    tmp_info = tmp_target.lstat()
+                except FileNotFoundError:
+                    tmp_info = None
+                if tmp_info is not None:
+                    if (not stat.S_ISREG(tmp_info.st_mode)
+                            or getattr(tmp_info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+                        raise ValueError(f"unsafe bootstrap temporary file: {tmp_rel}")
+
+                if job_target.exists():
                     try:
-                        created_dir.rmdir()
-                    except OSError:
-                        pass
-                raise
+                        existing_bytes, _ = stable_read(ROOT, job_rel)
+                        existing_payload = strict_json_loads(existing_bytes.decode("utf-8-sig"))
+                        Job.from_dict(existing_payload)
+                    except (ValueError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+                        raise ValueError(
+                            f"bootstrap JOB file already exists and is corrupted or invalid: {job_rel} ({exc})"
+                        ) from exc
+                    if existing_payload != bootstrap_dict:
+                        raise ValueError(f"bootstrap JOB file already exists with conflicting contract: {job_rel}")
+                    if tmp_info is not None:
+                        same_alias = os.path.samefile(tmp_target, job_target)
+                        if not same_alias:
+                            try:
+                                tmp_bytes, _ = stable_read(ROOT, tmp_rel)
+                                tmp_matches = strict_json_loads(tmp_bytes.decode("utf-8-sig")) == bootstrap_dict
+                            except (ValueError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+                                raise ValueError(f"conflicting bootstrap temporary file already exists: {tmp_rel}") from exc
+                            if not tmp_matches:
+                                raise ValueError(f"conflicting bootstrap temporary file already exists: {tmp_rel}")
+                        tmp_target.unlink(missing_ok=True)
+                    reused_existing_job = True
+                elif tmp_info is not None:
+                    try:
+                        tmp_bytes, _ = stable_read(ROOT, tmp_rel)
+                        tmp_payload = strict_json_loads(tmp_bytes.decode("utf-8-sig"))
+                        Job.from_dict(tmp_payload)
+                    except (ValueError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+                        raise ValueError(f"conflicting bootstrap temporary file already exists: {tmp_rel}") from exc
+                    if tmp_payload != bootstrap_dict:
+                        raise ValueError(f"conflicting bootstrap temporary file already exists: {tmp_rel}")
+                    if os.name == "nt":
+                        os.rename(tmp_target, job_target)
+                    else:
+                        os.link(tmp_target, job_target)
+                        tmp_target.unlink()
+                    reused_existing_job = True
+
+                if reused_existing_job:
+                    created = factory.create(
+                        manifest, pdp_id=args.pdp, comm_mode=args.comm_mode,
+                        track_registry=args.track_registry, _lock_token=reg_lock_token,
+                    )
+                else:
+                    root_resolved = Path(ROOT).resolve(strict=True)
+                    created_dirs = []
+                    cursor = job_target.parent
+                    while cursor != root_resolved and cursor != cursor.parent:
+                        if not cursor.exists():
+                            created_dirs.append(cursor)
+                        cursor = cursor.parent
+                    job_target.parent.mkdir(parents=True, exist_ok=True)
+                    created_tmp_file = False
+                    created_job_file = False
+                    try:
+                        with tmp_target.open("xb") as stream:
+                            created_tmp_file = True
+                            stream.write(json_bytes(bootstrap_dict))
+                            stream.flush()
+                            os.fsync(stream.fileno())
+                        if os.name == "nt":
+                            os.rename(tmp_target, job_target)
+                        else:
+                            os.link(tmp_target, job_target)
+                            tmp_target.unlink()
+                        created_tmp_file = False
+                        created_job_file = True
+                        created = factory.create(
+                            manifest, pdp_id=args.pdp, comm_mode=args.comm_mode,
+                            track_registry=args.track_registry, _lock_token=reg_lock_token,
+                        )
+                    except Exception:
+                        if created_tmp_file:
+                            tmp_target.unlink(missing_ok=True)
+                        if created_job_file and manifest.project_id not in factory._registry(include_local=True):
+                            job_target.unlink(missing_ok=True)
+                        for created_dir in created_dirs:
+                            try:
+                                created_dir.rmdir()
+                            except OSError:
+                                pass
+                        raise
             payload = {
                 "manifest": asdict(created),
                 "bootstrap_job": job_rel,
                 "gate1_approved": True,
                 "gate2_status": "PENDING",
+                "registry_target": registry_path if args.track_registry else local_registry_path,
             }
+            if reused_existing_job:
+                payload["recovered_bootstrap_job"] = True
             if args.pdp:
                 payload["pdp_pin"] = f"{projects_dir}/{manifest.project_id}/_project/pdp.json"
             if args.comm_mode is not None:
@@ -551,16 +676,20 @@ def _project_dispatch(args):
         def authorize(path):
             _authorize_write(contract, path, args.gate)
 
+        target_reg = registry_path if args.track_registry else local_registry_path
         read_parent(contract, registry_path)
+        if not args.track_registry:
+            read_parent(contract, local_registry_path)
         authorize(f"{projects_dir}/{manifest.project_id}")
-        authorize(registry_path)
+        authorize(target_reg)
         read_parent(contract, f"{templates_dir}/{manifest.project_type}/PROJECT.json")
         return asdict(factory.create(
             manifest,
             authorize=authorize,
             pdp_id=args.pdp,
-            authorize_read=(lambda path: read_parent(contract, path)) if args.pdp else None,
+            authorize_read=lambda path: read_parent(contract, path),
             comm_mode=args.comm_mode,
+            track_registry=args.track_registry,
         ))
 
     project_id = slug(args.project_id)
@@ -569,43 +698,80 @@ def _project_dispatch(args):
 
     def branch_read(path):
         rel = relative(path).as_posix()
-        if within(rel, [projects_dir]) and not within(rel, [prefix]):
+        if within(rel, [projects_dir], case_insensitive=(os.name == "nt")) and not within(rel, [prefix]):
             raise ValueError("JOB cannot read another project branch")
         _authorize_read(contract, rel)
+
+    def resolve_branch_factory():
+        branch_read(registry_path)
+        guarded_factory = ProjectFactory(ROOT, include_local=True, authorize_read=branch_read)
+        local_target = ROOT / local_registry_path
+        local_exists = local_target.exists() or local_target.is_symlink()
+        if local_exists and contract.allows(local_registry_path):
+            return guarded_factory
+        tracked_entries = guarded_factory._read_registry_file(registry_path)
+        if project_id in tracked_entries:
+            return ProjectFactory(ROOT, include_local=False, authorize_read=branch_read)
+        if local_exists:
+            branch_read(local_registry_path)
+        return guarded_factory
 
     if args.command == "project":
         if contract.project != project_id:
             raise ValueError("JOB project does not match the branch")
-        for path in (registry_path, f"{prefix}/PROJECT.json", f"{prefix}/state/lifecycle.json"):
+        branch_factory = resolve_branch_factory()
+        for path in (f"{prefix}/PROJECT.json", f"{prefix}/state/lifecycle.json"):
             branch_read(path)
-        manifest = factory.validate(project_id)
+        manifest = branch_factory.validate(project_id)
         if contract.integrator != manifest.integrator:
             raise ValueError("JOB integrator does not match the branch integrator")
         if args.action == "validate":
             result = asdict(manifest)
-            result["lifecycle"] = factory.lifecycle(project_id)
+            result["lifecycle"] = branch_factory.lifecycle(project_id)
+            if args.check_ready:
+                pdp_res, ready_res = branch_factory.check_ready(project_id, contract, authorize_read=branch_read)
+                result["pdp_check"] = pdp_res
+                result["ready_check"] = ready_res
+            elif args.check_pdp:
+                result["pdp_check"] = branch_factory.check_pdp(project_id, authorize_read=branch_read)
             return result
         if args.action == "status":
-            return {"project_id": project_id, "status": factory.lifecycle(project_id)}
+            return {"project_id": project_id, "status": branch_factory.lifecycle(project_id)}
         if args.action == "set-status":
             def authorize(path):
                 _authorize_write(contract, path, args.gate)
             return {"project_id": project_id,
-                    "status": factory.set_status(project_id, args.to, args.actor, authorize=authorize)}
+                    "status": branch_factory.set_status(project_id, args.to, args.actor, authorize=authorize)}
 
     if contract.project != project_id:
         raise ValueError("JOB project does not match the branch")
-    for path in (registry_path, f"{prefix}/PROJECT.json", f"{prefix}/state/lifecycle.json"):
+    if args.command == "task" and args.action in {"list", "ready"}:
+        try:
+            factory = resolve_branch_factory()
+            for path in (f"{prefix}/PROJECT.json", f"{prefix}/state/lifecycle.json"):
+                branch_read(path)
+            manifest = factory.validate(project_id)
+            if contract.integrator != manifest.integrator:
+                raise ValueError("JOB integrator does not match the project branch integrator")
+            store = TaskStore(factory, project_id, authorize_read=branch_read)
+            branch_read(store.path)
+            work = store.list() if args.action == "list" else store.ready(approvals=contract.approval_gates)
+        except ValueError as exc:
+            if "JOB scope does not allow read:" in str(exc):
+                raise ValueError(
+                    f"{exc} — note: 'task {args.action}' is an Integrator branch-wide scheduling view "
+                    "that verifies all historical INTEGRATED receipts, staging sources, and destinations; "
+                    "run it with an Integrator branch JOB rather than a narrow worker JOB"
+                ) from exc
+            raise
+        return [_work_output(item) for item in work]
+
+    factory = resolve_branch_factory()
+    for path in (f"{prefix}/PROJECT.json", f"{prefix}/state/lifecycle.json"):
         branch_read(path)
     manifest = factory.validate(project_id)
     if contract.integrator != manifest.integrator:
         raise ValueError("JOB integrator does not match the project branch integrator")
-
-    if args.command == "task" and args.action in {"list", "ready"}:
-        store = TaskStore(factory, project_id, authorize_read=branch_read)
-        branch_read(store.path)
-        work = store.list() if args.action == "list" else store.ready(approvals=contract.approval_gates)
-        return [_work_output(item) for item in work]
 
     if args.command == "checkpoint" and args.action == "resume":
         if contract.scope != args.scope:
@@ -662,6 +828,13 @@ def _project_dispatch(args):
         updated = store.integrate(
             args.task_id, args.actor, promotion, approvals=contract.approval_gates,
             authorize_read=branch_read,
+        )
+        return _work_output(updated)
+
+    if args.action == "recover":
+        updated = store.recover_accepted(
+            args.task_id, args.actor, to=args.to, reason=args.reason,
+            approvals=contract.approval_gates, authorize_read=branch_read,
         )
         return _work_output(updated)
 

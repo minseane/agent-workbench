@@ -32,6 +32,16 @@ STATE_FILE = "tasks/WORK.json"
 LOCK_FILE = "state/.work.lock"
 
 
+def _is_verified_empty_partial_copy(temp_path):
+    """Return True iff temp_path is a 0-byte regular file (interrupted right after open('xb'))."""
+    t_info = temp_path.lstat()
+    return (
+        stat.S_ISREG(t_info.st_mode)
+        and not (getattr(t_info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT)
+        and t_info.st_size == 0
+    )
+
+
 def _sequence(values, validate):
     if not isinstance(values, (list, tuple)):
         raise ValueError("expected a list")
@@ -250,18 +260,43 @@ class TaskStore:
         if any(item.integrator != manifest.integrator for item in work.values()):
             raise ValueError("work integrator differs from the project branch integrator")
         current = {}
+        latest_intent_hash = {}
         previous = None
         for row in data["events"]:
             if not isinstance(row, dict):
                 raise ValueError("invalid work event")
             payload = {key: value for key, value in row.items() if key != "hash"}
-            if (set(payload) != {"previous_hash", "work_id", "from", "to", "actor", "at", "work_hash"}
+            base_keys = {"previous_hash", "work_id", "from", "to", "actor", "at", "work_hash"}
+            recovery_keys = base_keys | {"kind", "reason"}
+            intent_keys = base_keys | {"kind", "intent_hash"}
+            integrated_intent_keys = base_keys | {"intent_hash"}
+            is_recovery = set(payload) == recovery_keys and payload.get("kind") == "recovery"
+            is_intent = set(payload) == intent_keys and payload.get("kind") == "integration_intent"
+            is_integrated_bound = (
+                set(payload) == integrated_intent_keys
+                and payload.get("from") == "ACCEPTED"
+                and payload.get("to") == "INTEGRATED"
+            )
+            if ((set(payload) != base_keys and not is_recovery and not is_intent and not is_integrated_bound)
                     or payload["previous_hash"] != previous or row.get("hash") != record_hash(payload)):
                 raise ValueError("invalid work event chain")
             key, old, new = row["work_id"], row["from"], row["to"]
             item = work.get(key)
-            if (item is None or old != (current[key]["to"] if key in current else None)
-                    or new not in (TRANSITIONS[old] if old else {"DRAFT"})):
+            if item is None or old != (current[key]["to"] if key in current else None):
+                raise ValueError("invalid audited work transition")
+            if is_recovery:
+                if old != "ACCEPTED" or new not in {"REJECTED", "CANCELLED"}:
+                    raise ValueError("invalid audited work recovery transition")
+                safe_text(row["reason"])
+            elif is_intent:
+                if old != "ACCEPTED" or new != "ACCEPTED":
+                    raise ValueError("invalid audited integration intent transition")
+                if not isinstance(row.get("intent_hash"), str) or not HEX.fullmatch(row["intent_hash"]):
+                    raise ValueError("invalid integration intent hash in work event")
+            elif is_integrated_bound:
+                if not isinstance(row.get("intent_hash"), str) or not HEX.fullmatch(row["intent_hash"]):
+                    raise ValueError("invalid integrated intent hash in work event")
+            elif new not in (TRANSITIONS[old] if old else {"DRAFT"}):
                 raise ValueError("invalid audited work transition")
             identifier(row["actor"])
             event_time = datetime.fromisoformat(row["at"])
@@ -269,12 +304,25 @@ class TaskStore:
                 raise ValueError("work event timestamp must include a timezone")
             if old is None and row["actor"] != item.integrator:
                 raise ValueError("initial work event must be created by the integrator")
+            if is_intent and row["actor"] != item.integrator:
+                raise ValueError("integration intent event must be recorded by the integrator")
             if new in {"CLAIMED", "IN_PROGRESS", "REVIEW"} and row["actor"] != item.owner:
                 raise ValueError("worker-only state was changed by a non-owner")
             if new in {"ACCEPTED", "REJECTED", "CANCELLED", "INTEGRATED"} and row["actor"] != item.integrator:
                 raise ValueError("integrator-only state was changed by a non-integrator")
             if new in {"READY", "BLOCKED"} and row["actor"] not in {item.owner, item.integrator}:
                 raise ValueError("work state actor is not authorized")
+            if is_intent:
+                latest_intent_hash[key] = row["intent_hash"]
+            elif new == "INTEGRATED":
+                bound = row.get("intent_hash")
+                prior_bound = latest_intent_hash.get(key)
+                if prior_bound is not None and bound != prior_bound:
+                    raise ValueError("integrated event intent_hash disagrees with recorded integration intent")
+                if bound is not None:
+                    latest_intent_hash[key] = bound
+            elif old == "ACCEPTED" and new != "ACCEPTED":
+                latest_intent_hash.pop(key, None)
             current[key] = row
             previous = row["hash"]
         if (current.keys() != work.keys() or any(
@@ -306,65 +354,106 @@ class TaskStore:
             for key, lease_id in links.items()
         ) or len(set(links.values())) != len(links):
             raise ValueError("invalid work-to-lease link")
-        self._verify_integration_receipts(work)
+        self._verify_integration_receipts(work, expected_intent_hashes=latest_intent_hash)
         return work, claims, links, data["events"]
 
-    def _verify_integration_receipts(self, work):
+    def _validate_integration_destinations(self, destinations, *, writing=False):
+        if len({value.casefold() for value in destinations}) != len(destinations):
+            raise ValueError("integration destinations must be unique")
+        dest_parts_folded = [tuple(part.casefold() for part in d.split("/")) for d in destinations]
+        for idx, parts_a in enumerate(dest_parts_folded):
+            for jdx, parts_b in enumerate(dest_parts_folded):
+                if idx != jdx and len(parts_a) < len(parts_b) and parts_b[:len(parts_a)] == parts_a:
+                    raise ValueError("integration destinations have an ancestor/descendant collision")
+        for destination in destinations:
+            if any(part.casefold().endswith((".integrating", ".tmp")) for part in destination.split("/")):
+                raise ValueError("integration destination uses a reserved recovery suffix")
+            if any(within(destination, [reserved], case_insensitive=(os.name == "nt")) for reserved in
+                   ("PROJECT.json", "_project", "tasks", "state", "work/staging")):
+                raise ValueError("integration destination overlaps protected Workbench state")
+            self._validate_paths([destination], writing=writing)
+
+    @staticmethod
+    def _recorded_intent_hash(events, work_id, *, allow_after_recovery=False):
+        work_events = [ev for ev in events if ev.get("work_id") == work_id]
+        if not work_events:
+            return None
+        last = work_events[-1]
+        if last.get("kind") == "integration_intent":
+            return last.get("intent_hash")
+        if allow_after_recovery and last.get("kind") == "recovery" and len(work_events) >= 2:
+            prev = work_events[-2]
+            if prev.get("kind") == "integration_intent":
+                return prev.get("intent_hash")
+        return None
+
+    def _verify_single_integration_receipt(self, item, *, authorize_read=None, expected_intent_hash=None):
+        reader = authorize_read or self.authorize_read
+        prefix = self.prefix
+        base = f"state/integrations/{item.id}"
+        intent_rel = f"{base}.intent.json"
+        receipt_rel = f"{base}.receipt.json"
+        reader(f"{prefix}/{intent_rel}")
+        reader(f"{prefix}/{receipt_rel}")
+        intent = read_data(self.factory.resolve_project_path(self.project_id, intent_rel))
+        receipt = read_data(self.factory.resolve_project_path(self.project_id, receipt_rel))
+        if (not isinstance(intent, dict) or set(intent) != {
+                "schema_version", "project_id", "work_id", "actor", "outputs", "hash"}
+                or not isinstance(receipt, dict) or set(receipt) != {
+                "schema_version", "project_id", "work_id", "actor", "intent_hash", "outputs", "hash"}):
+            raise ValueError("integrated work is missing a valid intent/receipt")
+        intent_payload = {key: value for key, value in intent.items() if key != "hash"}
+        receipt_payload = {key: value for key, value in receipt.items() if key != "hash"}
+        if (intent.get("schema_version") != 1 or receipt.get("schema_version") != 1
+                or intent.get("project_id") != self.project_id or receipt.get("project_id") != self.project_id
+                or intent.get("work_id") != item.id or receipt.get("work_id") != item.id
+                or intent.get("actor") != item.integrator or receipt.get("actor") != item.integrator
+                or intent.get("hash") != record_hash(intent_payload)
+                or receipt.get("hash") != record_hash(receipt_payload)
+                or receipt.get("intent_hash") != intent.get("hash")
+                or receipt.get("outputs") != intent.get("outputs")):
+            raise ValueError("integration intent/receipt hash or identity mismatch")
+        if expected_intent_hash is not None and intent.get("hash") != expected_intent_hash:
+            raise ValueError("integration intent/receipt differs from ledger-bound promotion hash")
+        expected = {entry.path: entry.sha256 for entry in item.evidence
+                    if any(within(entry.path, [path]) for path in item.allowed_writes)}
+        rows = intent.get("outputs")
+        if not isinstance(rows, list) or len(rows) != len(expected):
+            raise ValueError("integration receipt output set differs from accepted evidence")
+        seen_sources = set()
+        destinations = []
+        for row in rows:
+            if not isinstance(row, dict) or set(row) != {"source", "destination", "sha256"}:
+                raise ValueError("invalid integration receipt output row")
+            source = evidence_path(row["source"])
+            destination = branch_relative(row["destination"])
+            if source not in expected or expected[source] != row["sha256"] or source in seen_sources:
+                raise ValueError("integration receipt contains an unauthorized output")
+            seen_sources.add(source)
+            destinations.append(destination)
+        if seen_sources != set(expected):
+            raise ValueError("integration receipt omitted accepted staging output")
+        self._validate_integration_destinations(destinations, writing=False)
+        for row in rows:
+            source = evidence_path(row["source"])
+            destination = branch_relative(row["destination"])
+            reader(f"{prefix}/{source}")
+            reader(f"{prefix}/{destination}")
+            if (file_hash(self.factory.resolve_project_path(self.project_id, source)) != row["sha256"]
+                    or file_hash(self.factory.resolve_project_path(self.project_id, destination)) != row["sha256"]):
+                raise ValueError("integrated output evidence hash drift")
+        return intent, receipt
+
+    def _verify_integration_receipts(self, work, expected_intent_hashes=None):
         # INTEGRATED artifacts are immutable evidence. Any revision must be a new
         # task/version; every branch read revalidates their source/destination hashes.
-        prefix = self.prefix
+        expected_map = expected_intent_hashes or {}
         for item in work.values():
             if item.state != "INTEGRATED":
                 continue
-            base = f"state/integrations/{item.id}"
-            intent_rel = f"{base}.intent.json"
-            receipt_rel = f"{base}.receipt.json"
-            self.authorize_read(f"{prefix}/{intent_rel}")
-            self.authorize_read(f"{prefix}/{receipt_rel}")
-            intent = read_data(self.factory.resolve_project_path(self.project_id, intent_rel))
-            receipt = read_data(self.factory.resolve_project_path(self.project_id, receipt_rel))
-            if (not isinstance(intent, dict) or set(intent) != {
-                    "schema_version", "project_id", "work_id", "actor", "outputs", "hash"}
-                    or not isinstance(receipt, dict) or set(receipt) != {
-                    "schema_version", "project_id", "work_id", "actor", "intent_hash", "outputs", "hash"}):
-                raise ValueError("integrated work is missing a valid intent/receipt")
-            intent_payload = {key: value for key, value in intent.items() if key != "hash"}
-            receipt_payload = {key: value for key, value in receipt.items() if key != "hash"}
-            if (intent.get("schema_version") != 1 or receipt.get("schema_version") != 1
-                    or intent.get("project_id") != self.project_id or receipt.get("project_id") != self.project_id
-                    or intent.get("work_id") != item.id or receipt.get("work_id") != item.id
-                    or intent.get("actor") != item.integrator or receipt.get("actor") != item.integrator
-                    or intent.get("hash") != record_hash(intent_payload)
-                    or receipt.get("hash") != record_hash(receipt_payload)
-                    or receipt.get("intent_hash") != intent.get("hash")
-                    or receipt.get("outputs") != intent.get("outputs")):
-                raise ValueError("integration intent/receipt hash or identity mismatch")
-            expected = {entry.path: entry.sha256 for entry in item.evidence
-                        if any(within(entry.path, [path]) for path in item.allowed_writes)}
-            rows = intent.get("outputs")
-            if not isinstance(rows, list) or len(rows) != len(expected):
-                raise ValueError("integration receipt output set differs from accepted evidence")
-            seen_sources = set()
-            seen_destinations = set()
-            for row in rows:
-                if not isinstance(row, dict) or set(row) != {"source", "destination", "sha256"}:
-                    raise ValueError("invalid integration receipt output row")
-                source = evidence_path(row["source"])
-                destination = branch_relative(row["destination"])
-                if (source not in expected or expected[source] != row["sha256"]
-                        or source in seen_sources or destination.casefold() in seen_destinations
-                        or any(within(destination, [reserved]) for reserved in
-                               ("PROJECT.json", "_project", "tasks", "state", "work/staging"))):
-                    raise ValueError("integration receipt contains an unauthorized output")
-                seen_sources.add(source)
-                seen_destinations.add(destination.casefold())
-                self.authorize_read(f"{prefix}/{source}")
-                self.authorize_read(f"{prefix}/{destination}")
-                if (file_hash(self.factory.resolve_project_path(self.project_id, source)) != row["sha256"]
-                        or file_hash(self.factory.resolve_project_path(self.project_id, destination)) != row["sha256"]):
-                    raise ValueError("integrated output evidence hash drift")
-            if seen_sources != set(expected):
-                raise ValueError("integration receipt omitted accepted staging output")
+            self._verify_single_integration_receipt(
+                item, expected_intent_hash=expected_map.get(item.id)
+            )
 
     def _save(self, work, claims, links, events, *, lock_token):
         self.factory.ensure_active(self.project_id)
@@ -373,10 +462,18 @@ class TaskStore:
             "claims": [asdict(lease) for lease in claims.values()], "links": links, "events": events,
         }, self.authorize, lock_token=lock_token)
 
-    def _event(self, events, old, item, actor):
+    def _event(self, events, old, item, actor, *, kind=None, reason=None, intent_hash=None):
         row = {"previous_hash": events[-1]["hash"] if events else None, "work_id": item.id,
                "from": old, "to": item.state, "actor": actor,
                "at": datetime.now(timezone.utc).isoformat(), "work_hash": record_hash(_work_record(item))}
+        if kind == "recovery":
+            row["kind"] = kind
+            row["reason"] = safe_text(reason)
+        elif kind == "integration_intent":
+            row["kind"] = kind
+            row["intent_hash"] = intent_hash
+        elif intent_hash is not None:
+            row["intent_hash"] = intent_hash
         events.append({**row, "hash": record_hash(row)})
 
     def list(self):
@@ -423,11 +520,29 @@ class TaskStore:
                 raise ValueError("worker outputs must stay inside their task-specific work/staging directory")
             if item.allowed_writes:
                 self.authorize(f"{self.prefix}/{stage_root}")
-                self.factory.resolve_project_path(self.project_id, stage_root).mkdir(parents=True, exist_ok=True)
             work, claims, links, events = self._read()
             work = validate_dag([*work.values(), item])
             self._event(events, None, item, item.integrator)
-            self._save(work, claims, links, events, lock_token=task_lock_token)
+            created_stage_dirs = []
+            if item.allowed_writes:
+                stage_path = self.factory.resolve_project_path(self.project_id, stage_root)
+                branch_root = self.factory.resolve_project_path(self.project_id, "PROJECT.json").parent
+                cursor = stage_path
+                while cursor != branch_root and cursor != cursor.parent:
+                    if not cursor.exists():
+                        created_stage_dirs.append(cursor)
+                    cursor = cursor.parent
+                stage_path.mkdir(parents=True, exist_ok=True)
+            try:
+                self._save(work, claims, links, events, lock_token=task_lock_token)
+            except Exception:
+                for created_dir in created_stage_dirs:
+                    try:
+                        if created_dir.is_dir() and not any(created_dir.iterdir()):
+                            created_dir.rmdir()
+                    except OSError:
+                        pass
+                raise
         return item
 
     def writer(self, work_id, actor):
@@ -448,6 +563,22 @@ class TaskStore:
                 raise ValueError("unknown work ID or invalid state transition")
             if state == "INTEGRATED":
                 raise ValueError("only TaskStore.integrate may promote accepted work")
+            reader = authorize_read if authorize_read is not _no_authorization_required else self.authorize_read
+            if item.state == "REJECTED":
+                for pending_rel in (
+                    f"state/integrations/{work_id}.intent.json",
+                    f"state/integrations/{work_id}.intent.json.tmp",
+                ):
+                    reader(f"{self.prefix}/{pending_rel}")
+                    pending_path = self.factory.resolve_project_path(self.project_id, pending_rel)
+                    try:
+                        pending_path.lstat()
+                    except FileNotFoundError:
+                        continue
+                    raise ValueError(
+                        "cannot transition REJECTED work while pending recovery integration intent exists; "
+                        "complete 'task recover' cleanup first"
+                    )
             if (actor not in (item.owner, item.integrator)
                     or state in {"CLAIMED", "IN_PROGRESS", "REVIEW"} and actor != item.owner
                     or state in {"ACCEPTED", "REJECTED", "CANCELLED"} and actor != item.integrator):
@@ -480,7 +611,7 @@ class TaskStore:
                 for entry in item.evidence:
                     if not within(entry.path, item.allowed_reads + item.allowed_writes):
                         raise ValueError("evidence is outside the work allowlist")
-                    authorize_read(f"{self.prefix}/{entry.path}")
+                    reader(f"{self.prefix}/{entry.path}")
                     if file_hash(self.factory.resolve_project_path(self.project_id, entry.path)) != entry.sha256:
                         raise ValueError("work evidence hash mismatch")
             if state in {"READY", "ACCEPTED", "REJECTED", "BLOCKED", "CANCELLED"}:
@@ -517,23 +648,13 @@ class TaskStore:
             if set(promotion) != set(outputs):
                 raise ValueError("promotion map must cover every verified staging output exactly once")
             destinations = [branch_relative(value) for value in promotion.values()]
-            if len({value.casefold() for value in destinations}) != len(destinations):
-                raise ValueError("integration destinations must be unique")
-            dest_parts_folded = [tuple(part.casefold() for part in d.split("/")) for d in destinations]
-            for idx, parts_a in enumerate(dest_parts_folded):
-                for jdx, parts_b in enumerate(dest_parts_folded):
-                    if idx != jdx and len(parts_a) < len(parts_b) and parts_b[:len(parts_a)] == parts_a:
-                        raise ValueError("integration destinations have an ancestor/descendant collision")
-            for destination in destinations:
-                if any(part.casefold().endswith((".integrating", ".tmp")) for part in destination.split("/")):
-                    raise ValueError("integration destination uses a reserved recovery suffix")
-                if any(within(destination, [reserved]) for reserved in
-                       ("PROJECT.json", "_project", "tasks", "state", "work/staging")):
-                    raise ValueError("integration destination overlaps protected Workbench state")
-                self._validate_paths([destination], writing=True)
+            self._validate_integration_destinations(destinations, writing=True)
             prefix = self.prefix
+            reader = authorize_read if authorize_read is not _no_authorization_required else self.authorize_read
             intent_rel = f"{prefix}/state/integrations/{work_id}.intent.json"
             receipt_rel = f"{prefix}/state/integrations/{work_id}.receipt.json"
+            for path in (intent_rel, receipt_rel):
+                reader(path)
             for path in (intent_rel, intent_rel + ".tmp", receipt_rel, receipt_rel + ".tmp"):
                 self.authorize(path)
             intent_file = self.factory.resolve_project_path(
@@ -544,7 +665,9 @@ class TaskStore:
             for source, entry in sorted(outputs.items()):
                 source = evidence_path(source)
                 destination = branch_relative(promotion[source])
-                authorize_read(f"{prefix}/{source}")
+                reader(f"{prefix}/{source}")
+                reader(f"{prefix}/{destination}")
+                reader(f"{prefix}/{destination}.integrating")
                 if file_hash(self.factory.resolve_project_path(self.project_id, source)) != entry.sha256:
                     raise ValueError("staging output changed after acceptance")
                 self.authorize(f"{prefix}/{destination}")
@@ -571,7 +694,12 @@ class TaskStore:
                             or getattr(tinfo, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
                         raise ValueError("unsafe integration recovery temporary")
                     same_target = dest_path.exists() and os.path.samefile(temp_candidate, dest_path)
-                    if not same_target and not resuming_intent and file_hash(temp_candidate) != entry.sha256:
+                    is_empty_partial = (
+                        resuming_intent
+                        and not dest_path.exists()
+                        and _is_verified_empty_partial_copy(temp_candidate)
+                    )
+                    if not same_target and not is_empty_partial and file_hash(temp_candidate) != entry.sha256:
                         raise ValueError("unexpected non-matching integration temporary file")
                 intent_outputs.append({"source": source, "destination": destination, "sha256": entry.sha256})
             intent_payload = {
@@ -579,15 +707,36 @@ class TaskStore:
                 "actor": actor, "outputs": intent_outputs,
             }
             intent = {**intent_payload, "hash": record_hash(intent_payload)}
+            receipt_payload = {
+                "schema_version": 1, "project_id": self.project_id, "work_id": work_id,
+                "actor": actor, "intent_hash": intent["hash"], "outputs": intent_outputs,
+            }
+            receipt = {**receipt_payload, "hash": record_hash(receipt_payload)}
+            receipt_file = self.factory.resolve_project_path(
+                self.project_id, f"state/integrations/{work_id}.receipt.json"
+            )
+            recorded_intent_hash = self._recorded_intent_hash(events, work_id)
+            if recorded_intent_hash is not None and recorded_intent_hash != intent["hash"]:
+                raise ValueError("existing ledger integration intent differs from this promotion")
+            if receipt_file.exists():
+                if item.state == "ACCEPTED" and recorded_intent_hash != intent["hash"]:
+                    raise ValueError(
+                        "integration receipt exists without a ledger-bound integration_intent event; "
+                        "refusing unverified promotion"
+                    )
+                if read_data(receipt_file) != receipt:
+                    raise ValueError("existing integration receipt is invalid")
             intent_path = self.factory.resolve_project_path(self.project_id, "state/integrations")
             intent_path.mkdir(exist_ok=True)
-            from .projects import read_data, write_data
             if resuming_intent:
                 if read_data(intent_file) != intent:
                     raise ValueError("existing integration intent differs from this promotion")
             else:
                 write_data(self.factory.root, intent_rel, intent, self.authorize,
                             lock_token=task_lock_token, new=True)
+            if item.state == "ACCEPTED" and recorded_intent_hash != intent["hash"]:
+                self._event(events, "ACCEPTED", item, actor, kind="integration_intent", intent_hash=intent["hash"])
+                self._save(work, claims, links, events, lock_token=task_lock_token)
             for row in intent_outputs:
                 source = self.factory.resolve_project_path(self.project_id, row["source"])
                 destination = self.factory.resolve_project_path(self.project_id, row["destination"])
@@ -607,7 +756,7 @@ class TaskStore:
                 temp_info = inspect_temporary()
                 if destination.exists():
                     if temp_info is not None:
-                        if resuming_intent or os.path.samefile(temporary, destination) or file_hash(temporary) == row["sha256"]:
+                        if os.path.samefile(temporary, destination) or file_hash(temporary) == row["sha256"]:
                             temporary.unlink()
                         else:
                             raise ValueError("unexpected non-matching integration temporary file")
@@ -621,16 +770,22 @@ class TaskStore:
                     except ValueError:
                         reusable = False
                     if not reusable:
-                        if resuming_intent:
+                        if resuming_intent and _is_verified_empty_partial_copy(temporary):
                             temporary.unlink()
                             temp_info = None
                         else:
                             raise ValueError("unexpected non-matching integration temporary file")
+                created_temp_here = False
                 if temp_info is None:
                     with source.open("rb") as reader, temporary.open("xb") as writer:
+                        created_temp_here = True
                         shutil.copyfileobj(reader, writer)
                         writer.flush()
                         os.fsync(writer.fileno())
+                if file_hash(temporary) != row["sha256"]:
+                    if created_temp_here:
+                        temporary.unlink(missing_ok=True)
+                    raise ValueError("staging output changed during integration copy")
                 try:
                     if os.name == "nt":
                         # Windows rename fails rather than replacing an existing destination.
@@ -648,14 +803,6 @@ class TaskStore:
                     temporary.unlink()
                 if file_hash(destination) != row["sha256"]:
                     raise ValueError("integration destination already exists with different content")
-            receipt_payload = {
-                "schema_version": 1, "project_id": self.project_id, "work_id": work_id,
-                "actor": actor, "intent_hash": intent["hash"], "outputs": intent_outputs,
-            }
-            receipt = {**receipt_payload, "hash": record_hash(receipt_payload)}
-            receipt_file = self.factory.resolve_project_path(
-                self.project_id, f"state/integrations/{work_id}.receipt.json"
-            )
             if receipt_file.exists():
                 if read_data(receipt_file) != receipt:
                     raise ValueError("existing integration receipt is invalid")
@@ -666,8 +813,269 @@ class TaskStore:
                 return item
             updated = replace(item, state="INTEGRATED")
             work[work_id] = updated
-            self._event(events, "ACCEPTED", updated, actor)
+            self._event(events, "ACCEPTED", updated, actor, intent_hash=intent["hash"])
             self._save(work, claims, links, events, lock_token=task_lock_token)
+            return updated
+
+    def _validate_recovery_intent_object(self, intent, item, expected_intent_hash=None):
+        if (not isinstance(intent, dict)
+                or set(intent) != {"schema_version", "project_id", "work_id", "actor", "outputs", "hash"}
+                or intent.get("schema_version") != 1
+                or intent.get("project_id") != self.project_id
+                or intent.get("work_id") != item.id
+                or intent.get("actor") != item.integrator
+                or not isinstance(intent.get("outputs"), list)):
+            raise ValueError("existing integration intent is invalid")
+        intent_payload = {k: v for k, v in intent.items() if k != "hash"}
+        if intent.get("hash") != record_hash(intent_payload):
+            raise ValueError("existing integration intent hash mismatch")
+        if expected_intent_hash is not None and intent.get("hash") != expected_intent_hash:
+            raise ValueError("existing integration intent differs from ledger-bound promotion hash")
+        expected_outputs = {
+            entry.path: entry.sha256 for entry in item.evidence
+            if any(within(entry.path, [path]) for path in item.allowed_writes)
+        }
+        if len(intent["outputs"]) != len(expected_outputs):
+            raise ValueError("existing integration intent outputs differ from accepted evidence")
+        seen_sources = set()
+        destinations = []
+        for row in intent["outputs"]:
+            if not isinstance(row, dict) or set(row) != {"source", "destination", "sha256"}:
+                raise ValueError("invalid integration intent output row")
+            source = evidence_path(row["source"])
+            dest_rel = branch_relative(row["destination"])
+            if source not in expected_outputs or expected_outputs[source] != row["sha256"] or source in seen_sources:
+                raise ValueError("existing integration intent contains an unauthorized output")
+            seen_sources.add(source)
+            destinations.append(dest_rel)
+        if seen_sources != set(expected_outputs):
+            raise ValueError("existing integration intent omitted accepted staging output")
+        self._validate_integration_destinations(destinations, writing=False)
+        return intent
+
+    def recover_accepted(self, work_id, actor, *, to, reason, approvals=None,
+                         authorize_read=_no_authorization_required):
+        """Integrator-only audited recovery for an ACCEPTED task whose staging cannot be integrated.
+
+        If a valid ledger-bound .receipt.json already exists, reconciles forward to INTEGRATED
+        instead of revoking. Otherwise refuses revocation if any destination exists or any
+        temporary file cannot be proven owned, removes only verified uncommitted
+        .integrating/.intent.json(.tmp) files, and records an explicit hash-chained recovery event.
+        """
+        slug(work_id)
+        identifier(actor)
+        if to not in {"REJECTED", "CANCELLED"}:
+            raise ValueError("recover_accepted target state must be REJECTED or CANCELLED")
+        clean_reason = safe_text(reason)
+        lifecycle_lock = f"{self.prefix}/{LIFECYCLE_LOCK}"
+        with workspace_lock(self.factory.root, lifecycle_lock, self.authorize), \
+                workspace_lock(self.factory.root, self.lock, self.authorize) as task_lock_token:
+            self.factory.ensure_active(self.project_id)
+            work, claims, links, events = self._read()
+            item = work.get(work_id)
+            if item is None or actor != item.integrator:
+                raise ValueError("only the declared integrator may recover accepted work")
+            if any((approvals or {}).get(gate) != "APPROVED" for gate in item.approval_gates):
+                raise ValueError("required work approval gate is not approved")
+
+            prefix = self.prefix
+            intent_rel = f"state/integrations/{work_id}.intent.json"
+            receipt_rel = f"state/integrations/{work_id}.receipt.json"
+            reader = authorize_read if authorize_read is not _no_authorization_required else self.authorize_read
+            reader(f"{prefix}/{intent_rel}")
+            reader(f"{prefix}/{intent_rel}.tmp")
+            reader(f"{prefix}/{receipt_rel}")
+            intent_file = self.factory.resolve_project_path(self.project_id, intent_rel)
+            intent_tmp = intent_file.with_name(intent_file.name + ".tmp")
+            receipt_file = self.factory.resolve_project_path(self.project_id, receipt_rel)
+            try:
+                intent_tmp_info = intent_tmp.lstat()
+            except FileNotFoundError:
+                intent_tmp_info = None
+
+            work_events = [ev for ev in events if ev.get("work_id") == work_id]
+            last_event = work_events[-1] if work_events else None
+            # Idempotent cleanup retry when a previous recover_accepted saved REJECTED/CANCELLED
+            # but stopped before unlinking the verified uncommitted intent/temp files.
+            already_recovered = (
+                item.state == to
+                and not receipt_file.exists()
+                and (intent_file.exists() or intent_tmp_info is not None)
+                and last_event is not None
+                and last_event.get("kind") == "recovery"
+                and last_event.get("from") == "ACCEPTED"
+                and last_event.get("to") == to
+                and last_event.get("actor") == actor
+            )
+            if item.state != "ACCEPTED" and not already_recovered:
+                raise ValueError("only ACCEPTED work may be recovered")
+
+            recorded_intent_hash = self._recorded_intent_hash(
+                events, work_id, allow_after_recovery=already_recovered
+            )
+
+            if item.state == "ACCEPTED" and receipt_file.exists():
+                if recorded_intent_hash is None:
+                    raise ValueError(
+                        "integration receipt exists without a ledger-bound integration_intent event; "
+                        "refusing unverified forward reconciliation"
+                    )
+                _, receipt = self._verify_single_integration_receipt(
+                    item, authorize_read=reader, expected_intent_hash=recorded_intent_hash
+                )
+                # Clean up verified leftover .integrating aliases BEFORE saving INTEGRATED so
+                # any cleanup failure leaves ACCEPTED + receipt intact for deterministic retry.
+                aliases_to_remove = []
+                for row in receipt["outputs"]:
+                    dest_rel = branch_relative(row["destination"])
+                    dest_path = self.factory.resolve_project_path(self.project_id, dest_rel)
+                    temp_path = dest_path.with_name(dest_path.name + ".integrating")
+                    reader(f"{prefix}/{dest_rel}.integrating")
+                    try:
+                        tinfo = temp_path.lstat()
+                    except FileNotFoundError:
+                        continue
+                    if (not stat.S_ISREG(tinfo.st_mode)
+                            or getattr(tinfo, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+                        raise ValueError("unsafe integration recovery temporary")
+                    same_target = dest_path.exists() and os.path.samefile(temp_path, dest_path)
+                    if not same_target and file_hash(temp_path) != row["sha256"]:
+                        raise ValueError(
+                            f"unexpected non-matching integration temporary file '{dest_rel}.integrating'; "
+                            "inspect before reconciling"
+                        )
+                    self.authorize(f"{prefix}/{dest_rel}.integrating")
+                    aliases_to_remove.append(temp_path)
+                for temp_path in aliases_to_remove:
+                    temp_path.unlink(missing_ok=True)
+                claims.pop(links.pop(work_id, None), None)
+                updated = replace(item, state="INTEGRATED")
+                work[work_id] = updated
+                self._event(events, "ACCEPTED", updated, actor, intent_hash=recorded_intent_hash)
+                self._save(work, claims, links, events, lock_token=task_lock_token)
+                return updated
+
+            verified_temp_files = []
+            cleanup_intent = False
+            cleanup_intent_tmp = None
+
+            def inspect_intent_outputs(intent_obj):
+                matched_dests = []
+                drifted_dests = []
+                for row in intent_obj["outputs"]:
+                    dest_rel = branch_relative(row["destination"])
+                    reader(f"{prefix}/{dest_rel}")
+                    dest_path = self.factory.resolve_project_path(self.project_id, dest_rel)
+                    try:
+                        dinfo = dest_path.lstat()
+                    except FileNotFoundError:
+                        dinfo = None
+                    if dinfo is not None:
+                        is_regular = (
+                            stat.S_ISREG(dinfo.st_mode)
+                            and not getattr(dinfo, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+                        )
+                        if is_regular:
+                            try:
+                                matches_dest = file_hash(dest_path) == row["sha256"]
+                            except (OSError, ValueError):
+                                matches_dest = False
+                        else:
+                            matches_dest = False
+                        if matches_dest:
+                            matched_dests.append(dest_rel)
+                        else:
+                            drifted_dests.append(dest_rel)
+                    temp_path = dest_path.with_name(dest_path.name + ".integrating")
+                    reader(f"{prefix}/{dest_rel}.integrating")
+                    try:
+                        tinfo = temp_path.lstat()
+                    except FileNotFoundError:
+                        tinfo = None
+                    if tinfo is not None:
+                        if (not stat.S_ISREG(tinfo.st_mode)
+                                or getattr(tinfo, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+                            raise ValueError("unsafe integration recovery temporary")
+                        same_target = dinfo is not None and dest_path.exists() and os.path.samefile(temp_path, dest_path)
+                        if same_target or file_hash(temp_path) == row["sha256"]:
+                            self.authorize(f"{prefix}/{dest_rel}.integrating")
+                            verified_temp_files.append(temp_path)
+                        else:
+                            raise ValueError(
+                                f"unexpected non-matching integration temporary file '{dest_rel}.integrating'; "
+                                "inspect before revoking"
+                            )
+                if matched_dests or drifted_dests:
+                    parts = []
+                    if matched_dests:
+                        parts.append(f"matched={matched_dests}")
+                    if drifted_dests:
+                        parts.append(f"drifted={drifted_dests}")
+                    raise ValueError(
+                        "integration destination(s) already exist without a receipt "
+                        f"({', '.join(parts)}); reconcile or inspect manually before revoking"
+                    )
+
+            if (item.state == "ACCEPTED" and recorded_intent_hash is not None
+                    and not intent_file.exists() and not receipt_file.exists()):
+                raise ValueError(
+                    "ledger records an integration_intent binding, but both intent and receipt files are missing; "
+                    "inspect published deliverables manually before revoking"
+                )
+            if intent_file.exists():
+                intent = self._validate_recovery_intent_object(
+                    read_data(intent_file), item, expected_intent_hash=recorded_intent_hash
+                )
+                inspect_intent_outputs(intent)
+                self.authorize(f"{prefix}/{intent_rel}")
+                cleanup_intent = True
+                if intent_tmp_info is not None:
+                    if (not stat.S_ISREG(intent_tmp_info.st_mode)
+                            or getattr(intent_tmp_info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+                        raise ValueError("unsafe integration intent temporary")
+                    same_intent_tmp = os.path.samefile(intent_tmp, intent_file)
+                    if not same_intent_tmp:
+                        try:
+                            matches_intent = read_data(intent_tmp) == intent
+                        except (OSError, ValueError) as exc:
+                            raise ValueError("unexpected non-matching integration intent temporary file") from exc
+                        if not matches_intent:
+                            raise ValueError("unexpected non-matching integration intent temporary file")
+                    self.authorize(f"{prefix}/{intent_rel}.tmp")
+                    cleanup_intent_tmp = intent_tmp
+            elif intent_tmp_info is not None:
+                if (not stat.S_ISREG(intent_tmp_info.st_mode)
+                        or getattr(intent_tmp_info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+                    raise ValueError("unsafe integration intent temporary")
+                try:
+                    tmp_intent = self._validate_recovery_intent_object(
+                        read_data(intent_tmp), item, expected_intent_hash=recorded_intent_hash
+                    )
+                except (OSError, ValueError) as exc:
+                    raise ValueError(
+                        f"unexpected unverified integration intent temporary file '{intent_rel}.tmp'; "
+                        "inspect before revoking"
+                    ) from exc
+                inspect_intent_outputs(tmp_intent)
+                self.authorize(f"{prefix}/{intent_rel}.tmp")
+                cleanup_intent_tmp = intent_tmp
+
+            if not already_recovered:
+                claims.pop(links.pop(work_id, None), None)
+                updated = replace(item, state=to)
+                work[work_id] = updated
+                self._event(events, "ACCEPTED", updated, actor, kind="recovery", reason=clean_reason)
+                self._save(work, claims, links, events, lock_token=task_lock_token)
+            else:
+                updated = item
+            # Remove verified temporary files BEFORE removing the primary intent file so a crash
+            # before intent removal remains unambiguously retryable without stranding <intent>.tmp.
+            for temp_path in verified_temp_files:
+                temp_path.unlink(missing_ok=True)
+            if cleanup_intent_tmp is not None:
+                cleanup_intent_tmp.unlink(missing_ok=True)
+            if cleanup_intent:
+                intent_file.unlink(missing_ok=True)
             return updated
 
 

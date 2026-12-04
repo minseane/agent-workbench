@@ -1,14 +1,15 @@
 """Build and validate the shared Skill index from immutable local sources."""
 from collections import Counter, defaultdict
 import os
-from pathlib import Path, PureWindowsPath
+from pathlib import Path, PurePosixPath, PureWindowsPath
 import re
 import tempfile
 
 from .frontmatter import parse
 from .layout import detect_layout
 from .ledger import _lock
-from .paths import HEX, json_bytes, read_json, resolve_library_root, safe_path, stable_read
+from .loader import REF_TYPES, _link_paths
+from .paths import HEX, JSON_MISSING, json_bytes, read_json, read_optional_json, resolve_library_root, safe_path, stable_read, within
 
 LIBRARY = "02_SKILL_LIBRARY"
 LOCAL = LIBRARY + "/local_catalog"
@@ -179,15 +180,42 @@ def build(root):
     return dict(schema_version=1, canonical=canonical, candidates=candidates, variants=variants,
                 exclusions=exclusions, counts=counts)
 
-def valid_project_scopes(root):
-    """Return fixed system scopes plus dynamic branch project_ids from PROJECT_BRANCH_REGISTRY."""
-    reg_path = detect_layout(root).branch_registry_path
-    branch_data = read_json(root, reg_path)
-    branch_ids = {
-        entry["project_id"]
-        for entry in branch_data.get("projects", [])
-        if isinstance(entry.get("project_id"), str) and entry["project_id"]
-    }
+def _read_scope_ids(root_path, rel_path, *, optional=False):
+    branch_data = read_optional_json(root_path, rel_path) if optional else read_json(root_path, rel_path)
+    if branch_data is JSON_MISSING:
+        return set()
+    if (not isinstance(branch_data, dict)
+            or type(branch_data.get("schema_version")) is not int
+            or branch_data["schema_version"] != 1
+            or not isinstance(branch_data.get("projects"), list)):
+        raise ValueError(f"{rel_path}: invalid project registry structure")
+    ids = set()
+    for entry in branch_data["projects"]:
+        if not isinstance(entry, dict):
+            raise ValueError(f"{rel_path}: project entry must be an object")
+        pid = entry.get("project_id")
+        if not isinstance(pid, str) or not pid.strip():
+            raise ValueError(f"{rel_path}: project entry requires non-empty string project_id")
+        if pid in ids:
+            raise ValueError(f"{rel_path}: duplicate project_id {pid}")
+        ids.add(pid)
+    return ids
+
+
+def valid_project_scopes(root, *, include_local=False):
+    """Return fixed system scopes plus dynamic branch project_ids from tracked (and optional local) registry."""
+    root_path = Path(root)
+    layout = detect_layout(root_path)
+    tracked_ids = _read_scope_ids(root_path, layout.branch_registry_path, optional=include_local)
+    branch_ids = set(tracked_ids)
+    if include_local:
+        local_ids = _read_scope_ids(root_path, layout.local_branch_registry_path, optional=True)
+        overlap = sorted(tracked_ids & local_ids)
+        if overlap:
+            raise ValueError(
+                f"duplicate project across tracked and local branch registries: {', '.join(overlap)}"
+            )
+        branch_ids.update(local_ids)
     return frozenset({"CORE", "GENERAL"}) | branch_ids
 
 
@@ -279,7 +307,7 @@ def build_v2(root):
 
 
 def _validate_v2_policy_and_mechanisms(root):
-    allowed_scopes = valid_project_scopes(root)
+    allowed_scopes = valid_project_scopes(root, include_local=False)
     policy = read_json(root, V2_POLICY)
     mechanisms = read_json(root, MECHANISMS)
     return allowed_scopes, policy, mechanisms
@@ -461,6 +489,23 @@ def verify_upstream_license(upstream_dir):
     return spdx_found[0], lic_paths[0].name
 
 
+def _oss_reference_hashes(root_path, skill_rel):
+    data, _ = stable_read(root_path, skill_rel)
+    skill_parent = PurePosixPath(skill_rel).parent
+    parent_str = skill_parent.as_posix()
+    ref_hashes = {}
+    for ref in sorted(_link_paths(data)):
+        if PurePosixPath(ref).suffix.lower() not in REF_TYPES:
+            continue
+        full = (skill_parent / ref).as_posix()
+        if not within(full, [parent_str]):
+            continue
+        if (root_path / full).is_file():
+            _, ref_sha = stable_read(root_path, full)
+            ref_hashes[ref] = ref_sha
+    return ref_hashes
+
+
 def build_oss(root):
     """Build deterministic v2-compatible index from clean OSS layout (skills/core + skills/third-party)."""
     root_path = Path(root).resolve(strict=True)
@@ -503,6 +548,7 @@ def build_oss(root):
                 source_version="1.0.0",
                 source={"type": "core", "upstream": "starter-core", "license": root_spdx or "AGPL-3.0"},
                 routing_evidence=rules_rel if rule else None,
+                reference_hashes=_oss_reference_hashes(root_path, rel),
                 variants=[],
                 **({"dependencies": []} | rule),
             )
@@ -545,6 +591,7 @@ def build_oss(root):
                         "license_file": lic_name,
                     },
                     routing_evidence=rules_rel if rule else None,
+                    reference_hashes=_oss_reference_hashes(root_path, rel),
                     variants=[],
                     **({"dependencies": []} | rule),
                 ))

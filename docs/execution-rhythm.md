@@ -16,6 +16,7 @@
 - **`Wave`:** One logical execution stage inside a `Session` — from user launch through execution (including bounded subagents) and **all back-and-forth review, `grilling`, and micro-refinements at the `Stop`** until confirmed. A `Wave` is a logical stage, never a single chat turn; if a long `Stop` nears the `~60–70%` budget, close the current `Wave` with a checkpoint summarizing decisions and run the next `Wave` in a fresh `Session`.
 - **`Stop` (Confirmation Point):** Explicit pause at the end of a `Wave` reporting concise reality + a concrete **`[Recommended Default]`** (with plain-language reason). When context approaches `~60–70%`, lock confirmed decisions in `checkpoint` and hand off cleanly to a fresh `Session`.
 - **Flex Before Recon, Explicit at `W2`:** Never force a rigid global count upfront; once `W1` settles, lock the expected `Session` + `Wave` map, `Stop` criteria, and `checkpoint` boundaries inside the `W2` plan.
+- **Onboarding -> `W1` Handoff & `W1..W5` `JOB` Scope:** Only when closing as `READY` or `READY_WITH_LIMITATIONS` (`--check-ready` PASS, never on `BLOCKED`) + initial checkpoint, explicitly inform the user where they stand (`READY -> W1` or active adopted stage), what comes next, and offer a ready-to-paste prompt to start the next stage in a fresh clean session (continuing in-session only if the user prefers). Include `<branch>/_project` and `<branch>/state` in `allowed_writes` on every `W1..W5` `JOB` contract so `_project/state.md`, `_project/registers/*.md`, and checkpoints stay synchronized.
 
 ---
 

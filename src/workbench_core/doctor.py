@@ -60,8 +60,15 @@ def run_doctor(root, *, which_fn=None, os_name=None, portable=None):
             "installed": bool(resolved),
         }
 
-    qa_fallback = resolve_qa_runtime(root_path, which_fn=finder, os_name=target_os, include_local=include_local)
     detected_host, detected_host_source = resolve_host(None)
+    qa_fallback = resolve_qa_runtime(
+        root_path,
+        which_fn=finder,
+        os_name=target_os,
+        include_local=include_local,
+        active_host=detected_host,
+        active_host_source=detected_host_source,
+    )
     path_warnings = []
     if target_os == "nt" and len(str(root_path)) > 120:
         path_warnings.append(

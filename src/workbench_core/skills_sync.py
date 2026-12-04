@@ -6,14 +6,14 @@ import os
 from pathlib import Path
 import shutil
 import stat
-import tempfile
 import urllib.parse
 import urllib.request
+import uuid
 import zipfile
 
 from .layout import detect_layout
 from .ledger import _lock
-from .paths import HEX, json_bytes, read_json, relative, safe_path
+from .paths import HEX, is_junction, json_bytes, read_json, relative, safe_path
 
 _MAX_ARCHIVE_BYTES = 50 * 1024 * 1024
 _MAX_EXTRACTED_BYTES = 100 * 1024 * 1024
@@ -37,6 +37,12 @@ class _SafeGitHubRedirectHandler(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, resolved)
 
 
+def _sanitize_archive_url(url):
+    parsed = urllib.parse.urlsplit(url)
+    host = (parsed.hostname or "").lower()
+    return urllib.parse.urlunsplit((parsed.scheme, host, parsed.path, "", ""))
+
+
 def _validate_archive_url(url, *, allow_codeload=False):
     if not isinstance(url, str) or any(ch in _UNSAFE_URL_CHARS for ch in url):
         raise ValueError("unsafe archive URL")
@@ -44,7 +50,7 @@ def _validate_archive_url(url, *, allow_codeload=False):
     host = (parsed.hostname or "").lower()
     allowed_hosts = _ALLOWED_REDIRECT_HOSTS if allow_codeload else {"github.com", "codeload.github.com"}
     if parsed.scheme != "https" or host not in allowed_hosts or parsed.port not in {None, 443}:
-        raise ValueError(f"disallowed archive host or scheme: {url!r}")
+        raise ValueError("disallowed archive host or scheme")
     return url
 
 
@@ -87,9 +93,14 @@ def load_curated_sources(root):
 
 
 def list_curated_sources(root):
-    """Return all curated external skill sources."""
+    """Return all curated external skill sources with archive URLs sanitized."""
     layout = detect_layout(root)
-    sources = load_curated_sources(root)
+    sources = []
+    for entry in load_curated_sources(root):
+        row = dict(entry)
+        if isinstance(row.get("archive_url"), str) and row["archive_url"].strip():
+            row["archive_url"] = _sanitize_archive_url(_validate_archive_url(row["archive_url"]))
+        sources.append(row)
     return {
         "status": "OK",
         "sources_path": layout.curated_sources_path,
@@ -117,6 +128,34 @@ def _strip_common_root(names):
     return next(iter(top_segments)) if len(top_segments) == 1 else None
 
 
+def _make_inherited_temp_dir(parent, prefix):
+    """Create a unique staging directory inheriting parent NTFS ACLs and POSIX umask."""
+    parent_path = Path(parent)
+    while True:
+        candidate = parent_path / f"{prefix}{uuid.uuid4().hex[:12]}"
+        try:
+            candidate.mkdir(mode=0o755)
+            return candidate
+        except FileExistsError:
+            continue
+
+
+def _recover_orphaned_backup(backup_dir, target_dir):
+    """Recover a real backup directory left by an interrupted swap, rejecting links/reparse points."""
+    try:
+        binfo = backup_dir.lstat()
+    except FileNotFoundError:
+        return
+    if (backup_dir.is_symlink()
+            or stat.S_ISLNK(binfo.st_mode)
+            or is_junction(backup_dir)
+            or getattr(binfo, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+            or not stat.S_ISDIR(binfo.st_mode)):
+        raise ValueError(f"unsafe sync backup entry rejected: {backup_dir.name}")
+    if not target_dir.exists() and not target_dir.is_symlink():
+        os.replace(backup_dir, target_dir)
+
+
 def _default_urlopen(url, timeout=30):
     _validate_archive_url(url)
     opener = urllib.request.build_opener(_SafeGitHubRedirectHandler)
@@ -135,6 +174,7 @@ def sync_curated_source(root, source_id, *, dry_run=False, urlopen_fn=None):
         raise ValueError(f"invalid curated source id: {source_id!r}")
 
     archive_url = _archive_url(entry)
+    safe_archive_url = _sanitize_archive_url(archive_url)
     target_rel = f"{layout.local_catalog_dir}/{source_id}"
     if dry_run:
         return {
@@ -146,9 +186,19 @@ def sync_curated_source(root, source_id, *, dry_run=False, urlopen_fn=None):
             "commit": entry.get("commit"),
             "license": entry["license"],
             "vendored": entry["vendored"],
-            "archive_url": archive_url,
+            "archive_url": safe_archive_url,
             "target": target_rel,
         }
+
+    base_catalog = safe_path(root_path, layout.local_catalog_dir)
+    base_catalog.mkdir(parents=True, exist_ok=True)
+    target_dir = safe_path(root_path, target_rel)
+    lock_path = base_catalog / f".sync-{source_id}.lock"
+    backup_dir = base_catalog / f".backup-{source_id}.tmp"
+
+    # Recover any orphaned backup left by an interrupted swap under lock BEFORE any network call.
+    with lock_path.open("a+b", buffering=0) as pre_lock_stream, _lock(pre_lock_stream):
+        _recover_orphaned_backup(backup_dir, target_dir)
 
     opener = urlopen_fn or _default_urlopen
     with opener(archive_url, timeout=30) as response:
@@ -161,18 +211,11 @@ def sync_curated_source(root, source_id, *, dry_run=False, urlopen_fn=None):
     if expected_archive_sha and actual_archive_sha != expected_archive_sha.lower():
         raise ValueError(f"archive SHA-256 mismatch for {source_id}")
 
-    base_catalog = safe_path(root_path, layout.local_catalog_dir)
-    base_catalog.mkdir(parents=True, exist_ok=True)
-    target_dir = safe_path(root_path, target_rel)
-    lock_path = base_catalog / f".sync-{source_id}.lock"
-    backup_dir = base_catalog / f".backup-{source_id}.tmp"
-
     with lock_path.open("a+b", buffering=0) as lock_stream, _lock(lock_stream):
-        # Recover an orphaned backup left by an interrupted swap before touching anything.
-        if backup_dir.exists() and not target_dir.exists():
-            os.replace(backup_dir, target_dir)
+        # Re-check orphaned backup under the swap lock before mutating target_dir.
+        _recover_orphaned_backup(backup_dir, target_dir)
 
-        staging_dir = Path(tempfile.mkdtemp(dir=base_catalog, prefix=f".sync-{source_id}-"))
+        staging_dir = _make_inherited_temp_dir(base_catalog, f".sync-{source_id}-")
         file_hashes = {}
         seen_casefolded = set()
         extracted_bytes = 0
@@ -224,7 +267,7 @@ def sync_curated_source(root, source_id, *, dry_run=False, urlopen_fn=None):
                 "commit": entry.get("commit"),
                 "archive_sha256": actual_archive_sha,
                 "license": entry["license"],
-                "archive_url": archive_url,
+                "archive_url": safe_archive_url,
                 "file_count": len(file_hashes),
                 "files": dict(sorted(file_hashes.items())),
             }
