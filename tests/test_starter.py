@@ -586,10 +586,21 @@ class AgentWorkbenchStarterTests(unittest.TestCase):
             (oss / "config/runtime_profiles.local.json").write_bytes(json_bytes({
                 "schema_version": 1, "runtimes": {"codex": {"executable_nt": "local-codex.cmd", "executable_posix": "local-codex"}},
             }))
-            p_doc = run_doctor(oss, portable=True, which_fn=lambda e: "/bin/" + e if "local-" in e else None)
-            f_doc = run_doctor(oss, portable=False, which_fn=lambda e: "/bin/" + e if "local-" in e else None)
-            self.assertEqual(p_doc["qa_fallback"]["selected"], "antigravity-blind-subagent")
+            clean_env = {
+                k: v for k, v in os.environ.items()
+                if not any(
+                    tok in k.upper()
+                    for tok in ("ANTIGRAVITY", "AGY", "CODEX", "CLAUDE", "OPENCODE", "CURSOR", "VSCODE", "WORKBENCH_HOST", "TERM_PROGRAM")
+                )
+            }
+            with patch.dict(os.environ, clean_env, clear=True):
+                p_doc = run_doctor(oss, portable=True, which_fn=lambda e: "/bin/" + e if "local-" in e else None)
+                f_doc = run_doctor(oss, portable=False, which_fn=lambda e: "/bin/" + e if "local-" in e else None)
+            self.assertEqual(p_doc["qa_fallback"]["selected"], "manual-fresh-session-review")
             self.assertEqual(f_doc["qa_fallback"]["selected"], "codex")
+            with patch.dict(os.environ, {**clean_env, "WORKBENCH_HOST": "antigravity"}, clear=True):
+                p_doc_agy = run_doctor(oss, portable=True, which_fn=lambda e: "/bin/" + e if "local-" in e else None)
+            self.assertEqual(p_doc_agy["qa_fallback"]["selected"], "antigravity-blind-subagent")
             (oss / "config/runtime_profiles.local.json").unlink()
 
             # M08 + M12: failed local CLI does not falsely prove native-invoke; missing stdio identity resets to UNTESTED

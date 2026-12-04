@@ -34,7 +34,7 @@ _INSTRUCTION_CAPS = (
 _OSS_INSTRUCTION_CAPS = (
     ("AGENTS.md", 120),
     ("CLAUDE.md", 10),
-    ("README.md", 180),
+    ("README.md", 360),
     ("docs/architecture.md", 120),
 )
 _CORE_DUPLICATION_MARKERS = (

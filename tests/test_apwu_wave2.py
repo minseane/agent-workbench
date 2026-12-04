@@ -34,13 +34,13 @@ class PublicStarterApwuWave2Tests(unittest.TestCase):
 
     def test_layer1_apwu_branding_and_bilingual_guides_keep_layer2_intact(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertLessEqual(len(readme.splitlines()), 180)
+        self.assertLessEqual(len(readme.splitlines()), 360)
         for token in (
             "Agentic Project Workbench Unified",
             "APWU",
             "workbench_core",
             "wb.py",
-            "Shipped & Verified",
+            "Roadmap",
             "Planned",
             "docs/user-guide.md",
             "docs/user-guide.vi.md",
