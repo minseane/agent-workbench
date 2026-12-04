@@ -18,11 +18,14 @@
 ## 1. Stage 1 — Discover & Propose (Zero Side Effects Before Gate 1)
 
 ### 1.1 Minimum First-Touch Intake & Bare `/new` Rule
-Collect **4 minimum items** on first contact:
+First establish the entry mode: `NEW` (greenfield), `RECONFIGURE_EXISTING` (adopt/re-configure an existing repo or folder), `RESUME` (continue an interrupted onboarding), or `DELIVER_ONLY` (targeted delivery check). Then collect **4 minimum items** on first contact:
 1. **Active ADE / Runtime:** Auto-detect via `doctor` (`detected_host` + `detected_host_source`). Ask the user **only** when detection is `LEGACY_FALLBACK_UNSPECIFIED` or ambiguous; never re-ask when already known.
 2. **Idea & Deliverable:** What the user wants to build, research, or automate.
 3. **Purpose & Success Criteria:** Who it serves and what makes the output genuinely useful.
 4. **Starting Point & Target Identity:** Greenfield project vs adopting an existing folder/repository, plus target `project_id` slug and human-readable name.
+
+- **First-Time vs Subsequent Onboarding:** On a user's **first onboarding**, briefly explain how **APWU Core**, a **project branch**, a **standalone final product**, and **`PDL-5W`** fit together. On **subsequent onboardings**, reuse valid non-sensitive preferences, inspect environment deltas, and **never inherit side-effect, write, install, or Data-Egress permissions** from any earlier project.
+- **No Unfamiliar Jargon:** Do not force non-technical users to choose tools, frameworks, or stacks they do not know — recommend concrete options with plain-language tradeoffs.
 
 **Bare `/new` Rule:** If the user invokes `/new` or `/apwu-new` with missing items, **STOP and ask concisely in plain, non-jargon language**. Before **Gate 1** is explicitly approved:
 - **0 disk writes** (no `mkdir`, no `PROJECT.json`, no `git init`),
@@ -59,10 +62,12 @@ Users may attach plans, specs, research papers, existing source trees, images, P
 ### 2.1 Non-Circular Bootstrap & Transparent `--host`
 - After Gate 1 approval, scaffold the branch and its initial `JOB` contract in one atomic step without requiring a pre-existing parent `JOB`:
   ```text
-  project create <project_id> --type <project_type> --name "<Name>" --objective "<Objective>" --owner <owner> --integrator <integrator> --bootstrap --approve-gate1
+  project create <project_id> --type <project_type> --name "<Name>" --objective "<Objective>" --owner <owner> --integrator <integrator> --bootstrap --approve-gate1 [--pdp <pdp_id>]
   ```
   - Refuses execution unless `--approve-gate1` is explicitly supplied (or a valid parent `PROJECT-WORKBENCH` `--job` + `--gate` is used).
   - Generates the branch layout (`README.md`, `AGENTS.md`, `harness_surfaces.json`, `_project/state.md`, `_project/registers/*.md`, `PROJECT.json`, `state/lifecycle.json`) and initial `<qa_runs_dir>/<project_id>/JOB_BOOTSTRAP_<project_id>.json` with `approval_gates: {"gate1_bootstrap": "APPROVED", "gate2_ready": "PENDING"}` and `external_data_egress` listed in `forbidden_side_effects` by default.
+  - When `--pdp <pdp_id>` is supplied (for a matching `DEEP` preset in `presets_manifest.json`), atomically verifies its SHA-256 and writes `_project/pdp.json` while keeping `PROJECT.json` on schema v1.
+- **Capability Discovery When Needed:** Run `sync-capabilities --dry-run --include-utilities` during Stage 1/2 whenever `research` or optional `domain_utility` CLIs (`nlm`, `pandoc`, `rg`, etc.) are relevant.
 - **Transparent `--host` Resolution:** Commands (`route`, `search`, `load`, `workflow`, `verify`, `ledger`) resolve host in deterministic order: explicit `--host` -> `WORKBENCH_HOST` env var -> recognized ADE environment (`antigravity`, `claude-code`, `codex`, `opencode`, `cursor`, `vscode`) -> `LEGACY_FALLBACK_UNSPECIFIED` (with explicit `host_source` and advisory warning `HOST_FALLBACK_UNSPECIFIED` emitted in output).
 - **Skill Router `NO_MATCH` Fallback:** Never weaken BM25 thresholds or invent scores when `route` returns `NO_MATCH`. Normalize non-English intent into concise English technical keywords, inspect the thin compact catalog (`skills_catalog_compact.json` or registry summary), and retry with exact skill ID or tags.
 
@@ -90,6 +95,11 @@ Refuse to mark the project `READY` until deterministic checks pass:
 1. Validate branch manifest & hash-chained lifecycle: `project validate <project_id> --job <JOB_BOOTSTRAP_PATH>`
 2. Run Core/Starter integrity gate: `verify-core` (or `verify-core --portable` in clean CI/clone environments)
 3. Confirm generated `AGENTS.md`, `README.md`, `_project/state.md`, and `_project/registers/*.md` contain zero unresolved placeholders (`{{...}}`) and valid relative parent links (`../../AGENTS.md`).
+
+Close onboarding with one explicit outcome (`V7`/`V8` 3-state closeout):
+- **`READY`:** All mandatory checks, evidence, and setup validations pass cleanly.
+- **`READY_WITH_LIMITATIONS`:** All mandatory checks pass; optional tool/capability limitations are explicitly disclosed and accepted by the user.
+- **`BLOCKED`:** Any mandatory requirement, check, or approval remains unresolved — refuse `READY`, explain the exact blocker, and keep product `BUILD` halted.
 
 ### 3.2 `CSE` Capture & Admission on `_project/registers/`
 Reuse the branch's built-in `_project/registers/{decisions,assumptions,evidence,risks,lessons,changes}.md` and `_project/state.md` (no duplicate memory trees):

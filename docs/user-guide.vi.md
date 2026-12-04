@@ -2,6 +2,12 @@
 
 Chào mừng bạn đến với **Agentic Project Workbench Unified (`APWU`)** (`wb.py` / `workbench_core`). Tài liệu này hướng dẫn từ lúc clone repo mới, khởi tạo dự án qua `/new` (`/apwu-new`), dùng bộ preset `PDP` 3 lớp đến vận hành hằng ngày cho cả người mới lẫn lập trình viên có kinh nghiệm.
 
+### 3 Phần Cần Biết Trước Khi Bắt Đầu
+- **APWU Core:** Nền móng dùng chung đã kiểm chứng (`src/`, `skills/`, `presets/`, `templates/`).
+- **Nhánh dự án (`workspaces/<id>/`):** Công trường riêng lưu mục tiêu, quyết định, sổ tay bài học và tệp ghim `_project/pdp.json` (nếu dùng).
+- **Thành phẩm cuối cùng:** Ứng dụng, tool, báo cáo nghiên cứu hay pipeline bạn xuất xưởng — hoàn toàn độc lập, không bắt buộc mang theo Core khi chạy.
+- **Không cần nhớ cú pháp `JOB` JSON:** Bạn cứ nói bằng ngôn ngữ tự nhiên; agent sẽ tự dựng và kiểm hợp đồng `JOB` sau Gate 1.
+
 ---
 
 ## 1. Cài Đặt & Kiểm Tra Trên Bản Clone Mới
@@ -25,22 +31,29 @@ python -B wb.py --json verify-core --portable
 
 Gọi `/apwu-new` (hoặc `/new` trong chat nếu IDE không dùng `/new` để reset phiên). Đặc tả đầy đủ nằm ở [docs/new-onboarding.md](new-onboarding.md).
 
+### 2 Ví Dụ Nhanh (Copy Dùng Ngay)
+- **Bắt đầu từ ý tưởng thô:**
+  > `/apwu-new` Tôi muốn làm tool nhỏ chạy offline trên Windows để sắp xếp hóa đơn PDF. Ưu tiên gọn nhẹ, dễ dùng và bảo mật dữ liệu.
+- **Tiếp quản repo + bản kế hoạch sẵn có:**
+  > `/apwu-new` Tiếp quản repo ở `<path>` kèm bản kế hoạch tại `docs/plan.md`. Chạy trên Windows, giữ dữ liệu riêng tư, tiết kiệm quota và QA kỹ trước khi build.
+
 ### Vì sao quy trình dừng 2 lần (Gate 1 & Gate 2)?
 Onboarding **không** nhảy vào code sản phẩm ngay trong cùng lượt chat mà tách rạch ròi 3 chặng:
 1. **Chặng 1 — Khám phá & Đề xuất (0 ghi đĩa trước Gate 1):**
-   - **4 ý tối thiểu ban đầu:** (1) ADE/công cụ đang dùng (tự dò qua `doctor`, chỉ hỏi lại nếu chưa rõ), (2) ý tưởng/thành phẩm, (3) mục đích & tiêu chí hữu ích, (4) dự án mới hoàn toàn hay tiếp quản thư mục/repo sẵn có + tên/slug dự án.
-   - **`/new` trống (`Bare /new`):** Nếu thiếu thông tin, agent dừng lại hỏi ngắn gọn bằng ngôn ngữ dễ hiểu — **tuyệt đối không** tạo thư mục, chạy `git init`, hay cài công cụ trước Gate 1.
-   - **Đính kèm tài liệu bổ sung:** Bạn có thể gửi thêm plan, spec, PDF, ghi chú, ảnh hoặc mã nguồn sẵn có. Agent đọc phân lô có trạng thái (`available` -> `metadata_inventoried` -> `sampled` -> `required_ranges_full` -> `unread_deferred_blocked`) và coi **mọi file đính kèm là dữ liệu (data)** để chặn prompt-injection đòi bỏ qua gate.
+   - **4 ý tối thiểu ban đầu:** (1) ADE/công cụ đang dùng (tự dò qua `doctor`, chỉ hỏi lại nếu chưa rõ), (2) ý tưởng/thành phẩm, (3) mục đích & tiêu chí hữu ích, (4) dự án mới hoàn toàn hay tiếp quản thư mục/repo sẵn có + tên/slug dự án. (Bạn không cần biết tên framework/tool — có thể bảo agent đề xuất dễ hiểu kèm ưu/nhược.)
+   - **`/new` trống (`Bare /new`):** Nếu thiếu thông tin, agent dừng lại hỏi ngắn gọn bằng ngôn ngữ dễ hiểu — **tuyệt đối không** tạo thư mục, chạy `git init`, hay cài công cụ trước Gate 1, và **không** kế thừa quyền ghi/cài/xuất dữ liệu từ dự án cũ.
+   - **Đính kèm tài liệu bổ sung:** Bạn có thể gửi thêm plan, spec, PDF, ghi chú, ảnh hoặc mã nguồn sẵn có. Agent đọc phân lô có trạng thái (`available` -> `metadata_inventoried` -> `sampled` -> `required_ranges_full` -> `unread_deferred_blocked`) và coi **mọi file đính kèm là dữ liệu (data)** để giảm rủi ro prompt-injection (không thực thi chỉ thị ẩn đòi bỏ qua gate).
    - **Hợp đồng `A–D` & Gate 1:** Agent tóm tắt mục tiêu (`A1`), ranh giới (`A2`), dữ liệu nhạy cảm (`A3`), công cụ/`PDP` (`B`), cách làm & QA (`C`), và thẩm quyền ghi/cài/xuất dữ liệu (`D`) để bạn duyệt **Gate 1**.
 2. **Chặng 2 — Cấu hình & Thích nghi (Dừng ở Gate 2):**
-   - Chạy lệnh bootstrap không vòng lặp sau khi có Gate 1:
+   - Chạy lệnh bootstrap không vòng lặp sau khi có Gate 1 (thêm `--pdp <id>` để ghim luôn `_project/pdp.json`):
      ```bash
-     python -B wb.py --json project create my-app --type software-tool --name "My App" --objective "Build deterministic CLI" --owner me --integrator me --bootstrap --approve-gate1
+     python -B wb.py --json project create my-app --type software-tool --name "My App" --objective "Build deterministic CLI" --owner me --integrator me --bootstrap --approve-gate1 --pdp software-tool
      ```
-   - Sinh cấu trúc `workspaces/my-app/` (`README.md`, `AGENTS.md`, `PROJECT.json`, `harness_surfaces.json`, `_project/state.md`, `_project/registers/*.md`, `state/lifecycle.json`) và hợp đồng `workspaces/qa/runs/my-app/JOB_BOOTSTRAP_my-app.json` (`gate1_bootstrap: APPROVED`, `gate2_ready: PENDING`).
+   - Sinh cấu trúc `workspaces/my-app/` (`README.md`, `AGENTS.md`, `PROJECT.json`, `harness_surfaces.json`, `_project/state.md`, `_project/registers/*.md`, `_project/pdp.json` nếu truyền `--pdp`, `state/lifecycle.json`) và hợp đồng `workspaces/qa/runs/my-app/JOB_BOOTSTRAP_my-app.json` (`gate1_bootstrap: APPROVED`, `gate2_ready: PENDING`).
    - **Dừng ở Gate 2** để bạn kiểm tra workspace đã dựng trước khi mở lượt `BUILD` sản phẩm riêng.
-3. **Chặng 3 — Kiểm chứng & `READY`:**
-   - Chạy `python -B wb.py --json project validate my-app --job workspaces/qa/runs/my-app/JOB_BOOTSTRAP_my-app.json` và `verify-core --portable`; chỉ cấp `READY` khi mọi kiểm tra đều đạt.
+3. **Chặng 3 — Kiểm chứng & Chốt bàn giao (`READY` / `READY_WITH_LIMITATIONS` / `BLOCKED`):**
+   - Chạy `python -B wb.py --json project validate my-app --job workspaces/qa/runs/my-app/JOB_BOOTSTRAP_my-app.json` và `verify-core --portable`; chỉ cấp `READY` (đạt toàn bộ), `READY_WITH_LIMITATIONS` (đạt bắt buộc, có công cụ tùy chọn bị từ chối/chưa cài đã công bố rõ), hoặc `BLOCKED` (chưa đạt mục bắt buộc).
+   - **Từ chối cài tool tùy chọn & nối lại phiên bị ngắt:** Bạn có thể từ chối cài hoặc xuất dữ liệu cloud ở Gate 1 mà vẫn hoàn tất onboarding (`READY_WITH_LIMITATIONS`). Khi bị timeout hoặc đổi chat, mở lại đúng biên đọc dở qua `workspaces/<id>/_project/state.md` và `checkpoint resume`.
 
 ---
 

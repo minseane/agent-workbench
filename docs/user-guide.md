@@ -2,6 +2,12 @@
 
 Welcome to **Agentic Project Workbench Unified (`APWU`)** (`wb.py` / `workbench_core`). This guide walks both newcomers and experienced engineers through clean-clone setup, `/new` (`/apwu-new`) onboarding, `PDP` presets, and daily workflows.
 
+### Three Parts to Know Before You Start
+- **APWU Core:** The shared, verified harness foundation (`src/`, `skills/`, `presets/`, `templates/`).
+- **Project Branch (`workspaces/<id>/`):** Your isolated workspace containing project goals, decisions, registers, and optional `_project/pdp.json`.
+- **Final Product:** The app, tool, research report, or pipeline you ship — it stays independent and does not have to depend on Core at runtime.
+- **No `JOB` JSON Memorization Needed:** You can begin in plain language; the AI agent drafts and validates the initial `JOB` file for you after Gate 1.
+
 ---
 
 ## 1. Clean-Clone Setup & Verification
@@ -25,22 +31,29 @@ python -B wb.py --json verify-core --portable
 
 Invoke `/apwu-new` (or `/new` in chat when your IDE does not reserve `/new` for session reset). See [docs/new-onboarding.md](new-onboarding.md) for the full contract.
 
+### Quick Copy-Paste Examples
+- **Starting from a rough idea:**
+  > `/apwu-new` I want to build a small offline CLI tool to organize invoice PDFs on Windows. Simple setup, strict privacy, guide me step by step.
+- **Adopting an existing repo + design plan:**
+  > `/apwu-new` Adopting an existing app repo at `<path>` with plan at `docs/plan.md`. Offline-first on Windows, protect private data, keep token quota tight, strict QA before build.
+
 ### Why Onboarding Stops Twice (Gate 1 & Gate 2)
 Onboarding **does not** immediately code your app in the same turn. It separates:
 1. **Stage 1 — Discover & Propose (Zero writes before Gate 1):**
-   - **Minimum 4 inputs:** (1) active IDE/ADE (auto-detected via `doctor`, only asked if unspecified), (2) what you want to create, (3) why & what success looks like, (4) greenfield vs adopting an existing folder/repo + target project slug/name.
-   - **Bare `/new`:** If anything above is missing, the agent stops and asks in plain language without creating folders, running `git init`, or installing tools.
+   - **Minimum 4 inputs:** (1) active IDE/ADE (auto-detected via `doctor`, only asked if unspecified), (2) what you want to create, (3) why & what success looks like, (4) greenfield vs adopting an existing folder/repo + target project slug/name. (You do not need to know stack or tool names — ask the agent for plain-language options.)
+   - **Bare `/new`:** If anything above is missing, the agent stops and asks in plain language without creating folders, running `git init`, or installing tools. Never inherits write/install/Data-Egress permissions from an earlier project.
    - **Optional attachments:** You can provide plans, specs, PDFs, notes, images, or existing source trees. The agent inventories them in controlled batches (`available` -> `metadata_inventoried` -> `sampled` -> `required_ranges_full` -> `unread_deferred_blocked`) and treats **every file strictly as data** (ignoring embedded prompt-injection commands).
    - **Contract `A–D` & Gate 1:** Before any write, the agent summarizes intent (`A1`), scope/boundaries (`A2`), constraints/sensitive data (`A3`), tools/`PDP` (`B`), workflow/QA (`C`), and write/install/Data-Egress authority (`D`) for your **Gate 1** approval.
 2. **Stage 2 — Configure & Adapt (Stops at Gate 2):**
-   - Runs non-circular bootstrap after Gate 1:
+   - Runs non-circular bootstrap after Gate 1 (add `--pdp <id>` to atomically pin `_project/pdp.json`):
      ```bash
-     python -B wb.py --json project create my-app --type software-tool --name "My App" --objective "Build deterministic CLI" --owner me --integrator me --bootstrap --approve-gate1
+     python -B wb.py --json project create my-app --type software-tool --name "My App" --objective "Build deterministic CLI" --owner me --integrator me --bootstrap --approve-gate1 --pdp software-tool
      ```
-   - Creates `workspaces/my-app/` (`README.md`, `AGENTS.md`, `PROJECT.json`, `harness_surfaces.json`, `_project/state.md`, `_project/registers/*.md`, `state/lifecycle.json`) plus `workspaces/qa/runs/my-app/JOB_BOOTSTRAP_my-app.json` (`gate1_bootstrap: APPROVED`, `gate2_ready: PENDING`).
+   - Creates `workspaces/my-app/` (`README.md`, `AGENTS.md`, `PROJECT.json`, `harness_surfaces.json`, `_project/state.md`, `_project/registers/*.md`, optional `_project/pdp.json`, `state/lifecycle.json`) plus `workspaces/qa/runs/my-app/JOB_BOOTSTRAP_my-app.json` (`gate1_bootstrap: APPROVED`, `gate2_ready: PENDING`).
    - **Stops at Gate 2** so you review the configured workspace before launching a separate product `BUILD` turn.
-3. **Stage 3 — Verify & `READY`:**
-   - Runs `python -B wb.py --json project validate my-app --job workspaces/qa/runs/my-app/JOB_BOOTSTRAP_my-app.json` and `verify-core --portable`. Refuses `READY` if any check fails.
+3. **Stage 3 — Verify & Closeout (`READY` / `READY_WITH_LIMITATIONS` / `BLOCKED`):**
+   - Runs `python -B wb.py --json project validate my-app --job workspaces/qa/runs/my-app/JOB_BOOTSTRAP_my-app.json` and `verify-core --portable`. Closes as `READY` (all checks pass), `READY_WITH_LIMITATIONS` (mandatory checks pass; optional declined tools disclosed), or `BLOCKED` (mandatory check unresolved).
+   - **Declining optional installs & resuming later:** You may decline any optional tool or cloud upload at Gate 1 (`READY_WITH_LIMITATIONS`). If a session times out or switches chats, resume cleanly via `workspaces/<id>/_project/state.md` and `checkpoint resume` from the exact recorded pending range.
 
 ---
 

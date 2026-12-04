@@ -1,10 +1,12 @@
 # Agentic Project Workbench Unified (`APWU`) — Tiếng Việt
 
+**Từ ý tưởng đến thành phẩm thực tế.**  
 *Bản tiếng Anh chuẩn: [README.md](../README.md) · Hướng dẫn sử dụng đầy đủ: [docs/user-guide.vi.md](user-guide.vi.md)*
 
 **Agentic Project Workbench Unified (`APWU`)** là starter harness thuần thư viện chuẩn Python (`Python 3.11–3.13`, `0` thư viện ngoài cho lõi, giấy phép **`AGPL-3.0`**) giúp điều phối AI agent an toàn, tất định và dễ mở rộng trên Linux, macOS và Windows.
 
 > **Lưu ý tương thích:** Tên hiển thị Lớp 1 là **APWU**, còn định danh kỹ thuật Lớp 2 (`workbench_core`, `wb.py`, `pyproject.toml`) được giữ nguyên để không làm gãy script hoặc dự án đang chạy.
+> - **Phân biệt APWU Core vs Nhánh dự án vs Thành phẩm:** **Core** (`src/`, `skills/`, `presets/`) là nền móng dùng chung; **Nhánh dự án** (`workspaces/<id>/`) là công trường riêng của từng dự án; **Thành phẩm cuối cùng** hoàn toàn độc lập và có thể chạy/phát hành mà không phải mang theo Core.
 
 ## Chạy Nhanh Trên Bản Clone Mới
 

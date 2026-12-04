@@ -163,6 +163,7 @@ def _add_project_commands(commands):
     for field in ("name", "objective", "owner", "integrator"):
         create.add_argument(f"--{field}", required=True)
     create.add_argument("--memory-ref")
+    create.add_argument("--pdp", help="Optional deep PDP preset ID to pin in _project/pdp.json")
     create.add_argument("--job")
     create.add_argument("--gate")
     create.add_argument("--bootstrap", action="store_true",
@@ -501,31 +502,40 @@ def _project_dispatch(args):
             job_target = confined(ROOT, job_rel)
             if job_target.exists():
                 raise ValueError(f"bootstrap JOB file already exists: {job_rel}")
-            bootstrap_dict = bootstrap_job_contract(factory.layout, manifest, job_rel)
+            bootstrap_dict = bootstrap_job_contract(factory.layout, manifest, job_rel, pdp_id=args.pdp)
             Job.from_dict(bootstrap_dict)
-            existed_dir = job_target.parent.exists()
+            root_resolved = Path(ROOT).resolve(strict=True)
+            created_dirs = []
+            cursor = job_target.parent
+            while cursor != root_resolved and cursor != cursor.parent:
+                if not cursor.exists():
+                    created_dirs.append(cursor)
+                cursor = cursor.parent
             job_target.parent.mkdir(parents=True, exist_ok=True)
             created_job_file = False
             try:
                 with confined(ROOT, job_rel).open("xb") as stream:
                     created_job_file = True
                     stream.write(json_bytes(bootstrap_dict))
-                created = factory.create(manifest)
+                created = factory.create(manifest, pdp_id=args.pdp)
             except Exception:
                 if created_job_file:
                     job_target.unlink(missing_ok=True)
-                if not existed_dir:
+                for created_dir in created_dirs:
                     try:
-                        job_target.parent.rmdir()
+                        created_dir.rmdir()
                     except OSError:
                         pass
                 raise
-            return {
+            payload = {
                 "manifest": asdict(created),
                 "bootstrap_job": job_rel,
                 "gate1_approved": True,
                 "gate2_status": "PENDING",
             }
+            if args.pdp:
+                payload["pdp_pin"] = f"{projects_dir}/{manifest.project_id}/_project/pdp.json"
+            return payload
         if not args.job or not args.gate:
             raise ValueError("project create requires --job and --gate (or explicit --bootstrap --approve-gate1)")
         contract = _job(args.job)
@@ -539,7 +549,12 @@ def _project_dispatch(args):
         authorize(f"{projects_dir}/{manifest.project_id}")
         authorize(registry_path)
         read_parent(contract, f"{templates_dir}/{manifest.project_type}/PROJECT.json")
-        return asdict(factory.create(manifest, authorize=authorize))
+        return asdict(factory.create(
+            manifest,
+            authorize=authorize,
+            pdp_id=args.pdp,
+            authorize_read=(lambda path: read_parent(contract, path)) if args.pdp else None,
+        ))
 
     project_id = slug(args.project_id)
     prefix = f"{projects_dir}/{project_id}"

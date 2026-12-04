@@ -331,10 +331,66 @@ class ProjectManifest:
         return cls(**data)
 
 
-def bootstrap_job_contract(layout, manifest: "ProjectManifest", job_rel: str):
+def _load_pdp_pin(root, layout, pdp_id, expected_project_type, *, authorize_read=None):
+    """Validate presets_manifest.json + target deep PDP SHA-256 and build _project/pdp.json."""
+    clean_id = slug(pdp_id)
+    manifest_rel = f"{layout.presets_dir}/presets_manifest.json"
+    if authorize_read is not None:
+        authorize_read(manifest_rel)
+    manifest_path = confined(root, manifest_rel)
+    data = read_data(manifest_path)
+    if (not isinstance(data, dict) or type(data.get("schema_version")) is not int
+            or data["schema_version"] != 1 or not isinstance(data.get("presets"), list)):
+        raise ValueError("invalid presets_manifest.json")
+    entry = next(
+        (item for item in data["presets"] if isinstance(item, dict) and item.get("pdp_id") == clean_id),
+        None,
+    )
+    if entry is None:
+        raise ValueError(f"unknown PDP preset: {clean_id}")
+    if entry.get("tier") != "DEEP":
+        raise ValueError(f"PDP preset '{clean_id}' is THIN_INDEX and has no deep PDP file to pin")
+    if entry.get("base_project_type") != expected_project_type:
+        raise ValueError(
+            f"PDP preset '{clean_id}' targets '{entry.get('base_project_type')}', not '{expected_project_type}'"
+        )
+    version = entry.get("version")
+    raw_path = entry.get("path")
+    sha256 = entry.get("sha256")
+    if not isinstance(version, str) or not version.strip():
+        raise ValueError("invalid PDP preset version in presets_manifest.json")
+    if not isinstance(raw_path, str) or not isinstance(sha256, str) or not re.fullmatch(r"[0-9a-f]{64}", sha256):
+        raise ValueError("invalid PDP preset path or sha256 in presets_manifest.json")
+    rel_path = branch_relative(raw_path)
+    if not rel_path.startswith("presets/"):
+        raise ValueError("PDP preset path must reside directly inside presets/")
+    rel_name = rel_path.removeprefix("presets/")
+    if not rel_name or "/" in rel_name:
+        raise ValueError("PDP preset path must reference a single file directly inside presets/")
+    pdp_rel = f"{layout.presets_dir}/{rel_name}"
+    if authorize_read is not None:
+        authorize_read(pdp_rel)
+    pdp_file = confined(root, pdp_rel)
+    if file_hash(pdp_file) != sha256:
+        raise ValueError(f"PDP preset SHA-256 mismatch for '{clean_id}'")
+    return {
+        "schema_version": 1,
+        "pdp_id": clean_id,
+        "pdp_version": version,
+        "pdp_sha256": sha256,
+        "base_project_type": expected_project_type,
+        "local_overlay_paths": ["AGENTS.md", "_project/registers/decisions.md"],
+        "last_reviewed_at": datetime.now(timezone.utc).date().isoformat(),
+    }
+
+
+def bootstrap_job_contract(layout, manifest: "ProjectManifest", job_rel: str, *, pdp_id=None):
     """Build the initial branch-scoped JOB contract created after Gate 1 approval."""
     branch_dir = f"{layout.projects_dir}/{manifest.project_id}"
     qa_branch_dir = f"{layout.qa_runs_dir}/{manifest.project_id}"
+    allowed_reads = [job_rel, layout.branch_registry_path, branch_dir]
+    if pdp_id is not None:
+        allowed_reads.append(layout.presets_dir)
     return {
         "job_id": f"BOOTSTRAP-{manifest.project_id}",
         "objective": manifest.objective,
@@ -342,7 +398,7 @@ def bootstrap_job_contract(layout, manifest: "ProjectManifest", job_rel: str):
         "project": manifest.project_id,
         "scope": "ONBOARDING_STAGE_2",
         "inputs": [],
-        "allowed_reads": [job_rel, layout.branch_registry_path, branch_dir],
+        "allowed_reads": allowed_reads,
         "allowed_writes": [
             f"{branch_dir}/_project",
             f"{branch_dir}/tasks",
@@ -501,15 +557,21 @@ class ProjectFactory:
             raise ValueError("invalid project template")
         return template
 
-    def create(self, manifest: ProjectManifest, *, authorize=_no_authorization_required):
+    def create(self, manifest: ProjectManifest, *, authorize=_no_authorization_required, pdp_id=None, authorize_read=None):
         if not isinstance(manifest, ProjectManifest):
             raise ValueError("expected a ProjectManifest")
         template = self._template(manifest.project_type)
+        pdp_pin = (
+            _load_pdp_pin(self.root, self.layout, pdp_id, manifest.project_type, authorize_read=authorize_read)
+            if pdp_id is not None else None
+        )
         branch = f"{self.projects_dir}/{manifest.project_id}"
         lock = self.registry_lock_path
+        extra_paths = (f"{branch}/_project/pdp.json",) if pdp_pin is not None else ()
         for path in (branch, self.registry_path, self.registry_path + ".tmp", lock,
                      *(f"{branch}/{name}" for name in (*TEMPLATE_DIRS, *TEMPLATE_FILES, "PROJECT.json",
-                                                       LIFECYCLE, LIFECYCLE + ".tmp", LIFECYCLE_LOCK))):
+                                                       LIFECYCLE, LIFECYCLE + ".tmp", LIFECYCLE_LOCK)),
+                     *extra_paths):
             authorize(path)
         with workspace_lock(self.root, lock, authorize) as lock_token:
             projects = self._registry()
@@ -537,6 +599,9 @@ class ProjectFactory:
                         stream.write(rendered)
                 with confined(self.root, f"{branch}/PROJECT.json").open("xb") as stream:
                     stream.write(json_bytes(asdict(manifest)))
+                if pdp_pin is not None:
+                    with confined(self.root, f"{branch}/_project/pdp.json").open("xb") as stream:
+                        stream.write(json_bytes(pdp_pin))
                 initial = {
                     "schema_version": 1, "project_id": manifest.project_id, "status": "ACTIVE",
                     "events": [],

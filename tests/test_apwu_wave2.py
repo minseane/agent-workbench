@@ -1,8 +1,15 @@
-"""APWU Wave 2 verification tests for Public Starter presets, EN/VI user guides, and Layer-1 branding."""
+"""APWU Wave 2 verification tests for Public Starter presets, EN/VI user guides, --pdp pinning, and Layer-1 branding."""
 import hashlib
 import json
 from pathlib import Path
+import shutil
+import tempfile
 import unittest
+from unittest.mock import patch
+
+from workbench_core import cli, paths
+from workbench_core.models import Job
+from workbench_core.projects import ProjectManifest
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -61,6 +68,55 @@ class PublicStarterApwuWave2Tests(unittest.TestCase):
         self.assertLessEqual(len(agents.splitlines()), 120)
         self.assertIn("Agentic Project Workbench Unified", agents)
         self.assertIn("presets/", agents)
+
+        onboarding = (ROOT / "docs/new-onboarding.md").read_text(encoding="utf-8")
+        for token in ("READY_WITH_LIMITATIONS", "explicitly disclosed and accepted", "BLOCKED", "never inherit side-effect", "--pdp"):
+            self.assertIn(token, onboarding)
+
+        vi_guide = (ROOT / "docs/user-guide.vi.md").read_text(encoding="utf-8")
+        self.assertNotIn("để chặn prompt-injection", vi_guide)
+        self.assertIn("giảm rủi ro prompt-injection", vi_guide)
+
+        comm = (ROOT / "docs/communication-protocol.md").read_text(encoding="utf-8")
+        self.assertIn("Agentic Project Workbench Unified", comm)
+        self.assertIn("Never emit bare choice questions in `NEEDS INPUT`", comm)
+        self.assertIn("BEFORE -> AFTER", comm)
+
+    def test_public_starter_bootstrap_pdp_pinning_and_negative_rollback(self):
+        with tempfile.TemporaryDirectory(prefix=".apwu-pub-pdp-") as td:
+            root = Path(td)
+            for rel in ("config", "skills/registry", "workspaces"):
+                (root / rel).mkdir(parents=True, exist_ok=True)
+            shutil.copytree(ROOT / "templates", root / "templates")
+            shutil.copytree(ROOT / "presets", root / "presets")
+
+            def run_cli(*args):
+                with patch.object(cli, "ROOT", root):
+                    return cli.dispatch(cli.parser().parse_args(args))
+
+            res, code = run_cli(
+                "project", "create", "oss-lit", "--type", "research",
+                "--name", "OSS Lit", "--objective", "Verify public --pdp",
+                "--owner", "owner", "--integrator", "lead",
+                "--bootstrap", "--approve-gate1", "--pdp", "research",
+            )
+            self.assertEqual(code, 0)
+            pin = json.loads((root / "workspaces/oss-lit/_project/pdp.json").read_text(encoding="utf-8"))
+            self.assertEqual(pin["pdp_id"], "research")
+            self.assertEqual(pin["schema_version"], 1)
+            ProjectManifest.from_dict(json.loads((root / "workspaces/oss-lit/PROJECT.json").read_text(encoding="utf-8")))
+            boot_job = Job.from_dict(json.loads((root / res["bootstrap_job"]).read_text(encoding="utf-8")))
+            self.assertIn("presets", boot_job.allowed_reads)
+
+            with self.assertRaisesRegex(ValueError, "targets 'research'"):
+                run_cli(
+                    "project", "create", "bad-pdp", "--type", "software-tool",
+                    "--name", "Bad PDP", "--objective", "Reject mismatch",
+                    "--owner", "owner", "--integrator", "lead",
+                    "--bootstrap", "--approve-gate1", "--pdp", "research",
+                )
+            self.assertFalse((root / "workspaces/bad-pdp").exists())
+            self.assertFalse((root / "workspaces/qa/runs/bad-pdp/JOB_BOOTSTRAP_bad-pdp.json").exists())
 
 
 if __name__ == "__main__":
