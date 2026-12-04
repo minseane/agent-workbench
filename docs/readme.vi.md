@@ -3,39 +3,35 @@
 **Từ ý tưởng đến thành phẩm thực tế.**  
 *Bản tiếng Anh chuẩn: [README.md](../README.md) · Hướng dẫn sử dụng đầy đủ: [docs/user-guide.vi.md](user-guide.vi.md)*
 
-**Agentic Project Workbench Unified (`APWU`)** là starter harness thuần thư viện chuẩn Python (`Python 3.11–3.13`, `0` thư viện ngoài cho lõi, giấy phép **`AGPL-3.0`**) giúp điều phối AI agent an toàn, tất định và dễ mở rộng trên Linux, macOS và Windows.
+Biến ý tưởng thô hoặc thư mục dự án có sẵn thành sản phẩm chạy được bằng chính các AI assistant bạn đang dùng — **0 thư viện Python ngoài cho lõi**, giấy phép `AGPL-3.0`, chạy mượt trên Windows, macOS và Linux.
+
+| Điểm Mạnh Cho Người Dùng | Giá Trị Thực Tế |
+|---|---|
+| **Cá nhân hóa sâu theo từng dự án (`2 Lớp`)** | Tự chỉnh cách AI nói chuyện (`vibe` bình dân / `balanced` tiêu chuẩn / `expert` chuyên gia) riêng cho từng dự án trong `_project/state.md`, còn thói quen máy giữ ở `config/user_preferences.local.json` — bật/tắt tùy ý. |
+| **Tự tiến hóa có chọn lọc (`CSE`)** | Lưu bài học đã kiểm chứng vào `_project/registers/`, tách mẫu quy trình `PDP` 3 lớp khỏi phần tùy biến riêng của bạn (`_project/pdp.json`), không làm phình nền móng. |
+| **Khởi tạo `/apwu-new` với 2 Điểm Ngắt An Toàn** | Tuyệt đối không tạo file, cài tool hay đẩy dữ liệu ra mạng khi chưa qua **Gate 1**; cấu hình xong dừng tại **Gate 2** để bạn duyệt trước khi build sản phẩm. |
+| **Tách bạch Core – Nhánh – Thành phẩm** | **Core** (`src/`, `skills/`, `presets/`) dùng chung; **Nhánh dự án** (`workspaces/<id>/`) cách ly riêng; **Thành phẩm** hoàn toàn độc lập, không phải gánh Core khi phát hành. |
 
 > **Lưu ý tương thích:** Tên hiển thị Lớp 1 là **APWU**, còn định danh kỹ thuật Lớp 2 (`workbench_core`, `wb.py`, `pyproject.toml`) được giữ nguyên để không làm gãy script hoặc dự án đang chạy.
-> - **Phân biệt APWU Core vs Nhánh dự án vs Thành phẩm:** **Core** (`src/`, `skills/`, `presets/`) là nền móng dùng chung; **Nhánh dự án** (`workspaces/<id>/`) là công trường riêng của từng dự án; **Thành phẩm cuối cùng** hoàn toàn độc lập và có thể chạy/phát hành mà không phải mang theo Core.
 
-## Chạy Nhanh Trên Bản Clone Mới
-
-Trình khởi chạy `wb.py` tự nạp `src/` trên Windows, macOS và Linux (trên Linux/macOS dùng `python3` nếu cần):
+## Chạy Nhanh Trong 1 Phút (Clone Mới)
 
 ```bash
 python -B wb.py --json doctor
 python -B wb.py --json verify-core --portable
 ```
 
-Hoặc dán yêu cầu sau cho AI agent để bắt đầu tạo/tiếp nhận dự án:
+Sau đó gửi câu này cho AI agent trong repo:
 
-> Đọc `AGENTS.md` và `docs/new-onboarding.md`. Chạy `python -B wb.py --json doctor`, sau đó dẫn tôi qua quy trình `/apwu-new` (dừng hỏi nếu thiếu thông tin trước Gate 1, chốt hợp đồng A–D, chạy `--bootstrap --approve-gate1`, và dừng ở Gate 2).
+> Đọc `AGENTS.md` và `docs/new-onboarding.md`. Chạy `python -B wb.py --json doctor`, dẫn tôi qua `/apwu-new` (dừng hỏi + Tool Discovery + `[Mặc định khuyến nghị]` trước Gate 1, `--bootstrap --approve-gate1`, và dừng ở Gate 2).
 
-## Điểm Nổi Bật Đã Kiểm Chứng
-
-- **Lõi thuần stdlib (`0` dependency ngoài):** Toàn bộ `src/workbench_core/` dùng thư viện chuẩn Python; hỗ trợ `95` skill chọn lọc (`3` AGPL-3.0 + `92` skill OSS đã xác minh `LICENSE`).
-- **Quy trình `/new` (`/apwu-new`) 3 chặng / 2 điểm dừng:** Thu thập 4 ý tối thiểu hoặc tài liệu đính kèm (đọc phân lô theo trạng thái, coi mọi file đính kèm là dữ liệu để giảm thiểu rủi ro prompt-injection), chỉ tạo workspace & `JOB` sau **Gate 1** (`--bootstrap --approve-gate1`), và **dừng tại Gate 2** trước khi `BUILD` sản phẩm.
-- **Tách 3 lớp `PDP` Presets ([presets/INDEX.md](../presets/INDEX.md)):** Gồm **3 PDP sâu** (`domain-workflow`, `research` hỗ trợ Utility CLI tùy chọn như `nlm`/`pandoc`/`rg` + cổng Data-Egress Gate 1, `software-tool`) và chỉ mục mỏng cho các họ còn lại, pin qua `_project/pdp.json` không đụng `PROJECT.json`.
-- **Phễu QA & An toàn 4 Bề Mặt:** `verify-core` (`L01–L08` -> `validate` -> `doctor` -> `unittest`), tự động nhận diện `--host` minh bạch, và phân quyền `LOCKED` / `EDITABLE` / `APPEND_ONLY` / `HUMAN_CONTROLLED`.
-
-## Đã Ship & Kiểm Chứng vs Dự Kiến
-
-- **Đã ship & kiểm chứng:** Bộ lệnh `wb.py`, `95` skill OSS, `/apwu-new` + bootstrap không vòng lặp, `--host` minh bạch, `cli_registry` `role` (`domain_utility`), `5` template sạch drift, `3` PDP sâu + `presets_manifest.json`, và bộ HDSD EN/VI.
-- **Dự kiến (tiếp theo):** Thử nghiệm thực tế **Wave 3** trên 2 loại dự án độc lập, và đổi slug GitHub công khai (`agent-workbench` -> `agentic-project-workbench-unified`) khi có lệnh phát hành riêng.
+## Điểm Nổi Bật Đã Ship & Kiểm Chứng
+- **`/apwu-new` + Stage 1 `Tool Discovery` ([new-onboarding.md](new-onboarding.md)):** Tự nhận diện IDE qua `doctor`, rà công cụ trên máy (`sync-capabilities --include-utilities`), **đề xuất Opt-in `NotebookLM CLI` (`nlm`)** khi làm dự án tài liệu lớn đi kèm **cổng xin phép Cloud `Data-Egress Gate`** (cấm upload ngầm), coi file đính kèm là dữ liệu.
+- **Nhịp thực thi `Session / Wave / Stop` & `KV-Cache` ([execution-rhythm.md](execution-rhythm.md)):** Có sẵn 3 làn `Quick / Fast / Full`, `Feasibility Probe`, `Tried & Failed Guard` và 5 hướng thích nghi động.
+- **Mời Cộng Đồng Đóng Góp:** Rất hoan nghênh PR/Issue từ cộng đồng để mở rộng thêm `PDP` ngành mới, skill OSS đã kiểm chứng, adapter cho IDE mới, vá lỗi và dịch thuật! Xem [extension-guide.md](extension-guide.md).
 
 ## Tài Liệu Liên Quan
-
-- [docs/user-guide.vi.md](user-guide.vi.md) — Hướng dẫn sử dụng từng bước cho người mới & lập trình viên
-- [docs/new-onboarding.md](new-onboarding.md) — Đặc tả chuẩn `/new` & `/apwu-new`
-- [presets/INDEX.md](../presets/INDEX.md) — Chỉ mục 3 lớp PDP & cách pin `_project/pdp.json`
-- [AGENTS.md](../AGENTS.md) · [docs/architecture.md](architecture.md) · [docs/extension-guide.md](extension-guide.md) · [docs/qa-funnel.md](qa-funnel.md) · [docs/communication-protocol.md](communication-protocol.md) · [THIRD_PARTY_LICENSES.md](../THIRD_PARTY_LICENSES.md)
+- [docs/user-guide.vi.md](user-guide.vi.md) · [docs/user-guide.md](user-guide.md) — Hướng dẫn sử dụng từng bước EN/VI
+- [docs/new-onboarding.md](new-onboarding.md) · [presets/INDEX.md](../presets/INDEX.md) — Đặc tả `/apwu-new` & kho `PDP` 3 lớp (`domain-workflow`, `research`, `software-tool`)
+- [docs/execution-rhythm.md](execution-rhythm.md) · [docs/communication-protocol.md](communication-protocol.md) — Nhịp `Session/Wave/Stop` & giao thức trình độ `vibe | balanced | expert`
+- [AGENTS.md](../AGENTS.md) · [docs/architecture.md](architecture.md) · [docs/extension-guide.md](extension-guide.md) · [docs/qa-funnel.md](qa-funnel.md) · [THIRD_PARTY_LICENSES.md](../THIRD_PARTY_LICENSES.md)

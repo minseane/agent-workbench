@@ -62,11 +62,18 @@ Onboarding **không** nhảy vào code sản phẩm ngay trong cùng lượt cha
 Xem chỉ mục tại [presets/INDEX.md](../presets/INDEX.md):
 - **3 PDP sâu có sẵn:** `domain-workflow`, `research`, và `software-tool` (cùng bảng chỉ mục mỏng cho `desktop-web-app`, `automation`, `build-project`).
 - **Ghim phiên bản PDP ở `_project/pdp.json`:** Giữ nguyên `PROJECT.json` schema v1, lưu `pdp_id`, `pdp_version`, `pdp_sha256` và `local_overlay_paths` trong `workspaces/<id>/_project/pdp.json`. Khi nâng cấp PDP, luôn đối chiếu diff với `presets/presets_manifest.json` trước để không ghi đè phần tùy chỉnh cục bộ.
-- **Utility CLI phi-AI (`domain_utility`) & Data-Egress:** `nlm` (NotebookLM CLI), `pandoc`, `rg` luôn là **tùy chọn theo từng project**. Với tác vụ nhiều tài liệu cục bộ, ưu tiên CLI + `SKILL.md` mỏng thay vì nhồi schema MCP để tiết kiệm context. Mọi thao tác đẩy dữ liệu lên cloud (như `nlm source add`) bắt buộc phải được duyệt rõ ở nhóm `D` tại **Gate 1** và đăng nhập qua CLI chuẩn (`nlm login`), không lưu token/mật khẩu trong repo.
+- **Utility CLI phi-AI (`domain_utility`), `Tool Discovery` & `nlm` Opt-in:** Các công cụ như **`NotebookLM CLI` (`nlm`)**, `pandoc`, `rg` luôn là **tùy chọn theo từng dự án**. Trong bước `Tool Discovery` ở Chặng 1, agent sẽ quét công cụ sẵn có (`sync-capabilities --dry-run --include-utilities`) và **đề xuất người dùng cân nhắc cài thêm (`Opt-in`) `NotebookLM CLI` (`nlm`)** khi cần đọc/phân tích tài liệu lớn (nghiên cứu, báo cáo khoa học, công sở, sách dài...), ưu tiên CLI + `SKILL.md` mỏng thay vì nhồi schema MCP. Mọi thao tác đẩy dữ liệu lên cloud (`nlm source add`) đều bắt buộc qua **cổng Cloud `Data-Egress Gate` tại Gate 1** (cấm upload ngầm) và đăng nhập chuẩn (`nlm login`), không lưu token vào git.
 
 ---
 
-## 4. Vận Hành Hằng Ngày & Học Hỏi (`CSE`)
+## 4. Văn Phong Trình Độ 2 Lớp (`vibe | balanced | expert`) & Nhịp Vận Hành
+
+- **Thích nghi 2 lớp ([communication-protocol.md](communication-protocol.md)):** Cài đặt theo máy (`default_tech_level`, `adaptive_level_enabled`, `chat_language`) lưu ở tệp git-ignored `config/user_preferences.local.json`; còn mỗi dự án giữ chế độ riêng ở 1 dòng đầu `workspaces/<id>/_project/state.md`. Đổi bất kỳ lúc nào qua chat tự nhiên hoặc `/level <vibe|balanced|expert|off|on>` (`off` dùng 1 chuẩn trung tính duy nhất). Mọi Gate an toàn và kỷ luật phản biện luôn bất biến.
+- **Nhịp thực thi ([execution-rhythm.md](execution-rhythm.md)):** Vận hành theo `Session` -> `Wave` -> `Stop` với 3 làn `Quick` / `Fast` / `Full` trên cùng lõi, kèm `Feasibility Probe`, `KV-Cache` và `Tried & Failed Guard`.
+
+---
+
+## 5. Vận Hành Hằng Ngày & Học Hỏi (`CSE`)
 
 - **`--host` minh bạch:** Truyền `--host <ade>` hoặc đặt `WORKBENCH_HOST=<ade>`; nếu không khai báo, `wb.py` tự nhận diện biến môi trường ADE hoặc phát cảnh báo `HOST_FALLBACK_UNSPECIFIED`.
 - **Định tuyến skill & xử lý `NO_MATCH`:** Dịch ý định tiếng Việt sang từ khóa kỹ thuật tiếng Anh trước khi gọi `python -B wb.py --json route "<query>"`. Nếu gặp `NO_MATCH`, mở `skills/registry/skills_catalog_compact.json` tra đúng ID/tag thay vì nới lỏng ngưỡng router.
@@ -74,7 +81,7 @@ Xem chỉ mục tại [presets/INDEX.md](../presets/INDEX.md):
 
 ---
 
-## 5. Đã Ship & Kiểm Chứng vs Dự Kiến
+## 6. Đã Ship & Kiểm Chứng vs Dự Kiến
 
-- **Đã ship & kiểm chứng:** Bộ engine thuần stdlib `wb.py` / `workbench_core`, `95` skill OSS, `/apwu-new` + `--bootstrap --approve-gate1`, nhận diện `--host`, `cli_registry` `role`, `5` template sạch drift, `3` PDP sâu + manifest SHA-256, và `verify-core --portable`.
-- **Dự kiến:** Chạy Pilot Wave 3 trên dự án thực tế thuộc tối thiểu `2` loại khác nhau, và đổi slug GitHub (`agent-workbench` -> `agentic-project-workbench-unified`) khi có lệnh phát hành riêng.
+- **Đã ship & kiểm chứng:** Bộ engine thuần stdlib `wb.py` / `workbench_core`, `95` skill OSS, `/apwu-new` + `--bootstrap --approve-gate1 --pdp`, nhận diện `--host`, `cli_registry` `role`, `5` template sạch drift, `3` PDP sâu + manifest SHA-256, [execution-rhythm.md](execution-rhythm.md), văn phong trình độ 2 lớp, và `verify-core --portable`.
+- **Dự kiến:** Đổi slug GitHub (`agent-workbench` -> `agentic-project-workbench-unified`) và ra release tag tiếp theo khi CEO ra lệnh phát hành.

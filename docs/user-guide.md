@@ -62,11 +62,18 @@ Onboarding **does not** immediately code your app in the same turn. It separates
 Browse [presets/INDEX.md](../presets/INDEX.md) for lifecycle guidance (`PDL-5W`):
 - **Deep PDPs available now:** `domain-workflow`, `research`, and `software-tool` (plus thin index entries for `desktop-web-app`, `automation`, and `build-project`).
 - **Pinning a PDP cleanly:** Keep `PROJECT.json` on schema v1 and pin your preset in `workspaces/<id>/_project/pdp.json` with `pdp_id`, `pdp_version`, `pdp_sha256`, and `local_overlay_paths`. Always preview diffs against `presets/presets_manifest.json` before updating so your local customizations are never overwritten.
-- **Non-AI Utility CLIs (`domain_utility`) & Data-Egress:** Tools like `nlm` (NotebookLM CLI), `pandoc`, or `rg` are strictly project-optional. For multi-document local tasks, prefer a CLI + thin `SKILL.md` over heavy MCP tool schemas. Any cloud upload (e.g., `nlm source add`) requires explicit Group `D` Data-Egress approval at Gate 1 and native CLI login (`nlm login`), with zero tokens committed to git.
+- **Non-AI Utility CLIs (`domain_utility`), `Tool Discovery` & Opt-in `nlm`:** Tools like **`NotebookLM CLI` (`nlm`)**, `pandoc`, or `rg` stay strictly project-optional. During Stage 1 `Tool Discovery`, the agent probes what is already installed (`sync-capabilities --dry-run --include-utilities`), recommends useful domain tools (**including Opt-in `NotebookLM CLI` / `nlm` for large documents** such as research papers, scientific reports, office files, or long books), and prefers thin CLIs over heavy MCP schemas where shell works. Any cloud upload (e.g., `nlm source add`) passes through the **mandatory Cloud `Data-Egress Gate`** at Gate 1 (zero silent cloud uploads) and native CLI login (`nlm login`) with zero tokens in git.
 
 ---
 
-## 4. Daily Operations & Learning (`CSE`)
+## 4. Adaptive Communication Levels (`vibe | balanced | expert`) & Execution Rhythm
+
+- **2-Layer Communication Adaptation ([communication-protocol.md](communication-protocol.md)):** Machine preferences (`default_tech_level`, `adaptive_level_enabled`, `chat_language`) live in git-ignored `config/user_preferences.local.json`, while each project keeps its isolated mode on 1 visible line in `workspaces/<id>/_project/state.md`. Switch anytime via natural chat or `/level <vibe|balanced|expert|off|on>` (`off` uses one neutral style). Safety gates and honest pushback never relax at any level.
+- **Execution Rhythm ([execution-rhythm.md](execution-rhythm.md)):** Work flows in `Session` -> `Wave` -> `Stop` cycles across `Quick` / `Fast` / `Full` lanes on the same harness, using `Feasibility Probe`, `KV-Cache` static-top prompts, and `Tried & Failed Guard`.
+
+---
+
+## 5. Daily Operations & Learning (`CSE`)
 
 - **Transparent `--host`:** Pass `--host <ade>` or set `WORKBENCH_HOST=<ade>`; otherwise `wb.py` auto-detects recognized ADE env vars or warns visibly with `HOST_FALLBACK_UNSPECIFIED`.
 - **Skill Routing & `NO_MATCH`:** Translate non-English requests into concise English technical keywords before `python -B wb.py --json route "<query>"`. If `route` returns `NO_MATCH`, browse `skills/registry/skills_catalog_compact.json` and retry with an exact skill ID rather than weakening thresholds.
@@ -74,7 +81,7 @@ Browse [presets/INDEX.md](../presets/INDEX.md) for lifecycle guidance (`PDL-5W`)
 
 ---
 
-## 5. Shipped & Verified vs Planned
+## 6. Shipped & Verified vs Planned
 
-- **Shipped & verified:** `wb.py` / `workbench_core` stdlib engine, `95` verified OSS skills, `/apwu-new` + `--bootstrap --approve-gate1`, `--host` detection, `cli_registry` `role`, `5` drift-free templates, `3` deep `PDP` presets + manifest, and `verify-core --portable`.
-- **Planned:** Real-world Wave 3 pilots across independent project types and optional GitHub repository slug transition (`agent-workbench` -> `agentic-project-workbench-unified`) upon maintainer release confirmation.
+- **Shipped & verified:** `wb.py` / `workbench_core` stdlib engine, `95` verified OSS skills, `/apwu-new` + `--bootstrap --approve-gate1 --pdp`, `--host` detection, `cli_registry` `role`, `5` drift-free templates, `3` deep `PDP` presets + manifest, [execution-rhythm.md](execution-rhythm.md), 2-layer communication levels, and `verify-core --portable`.
+- **Planned:** Public GitHub repository slug transition (`agent-workbench` -> `agentic-project-workbench-unified`) and next release tag upon maintainer confirmation.

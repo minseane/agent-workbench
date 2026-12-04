@@ -24,8 +24,8 @@ First establish the entry mode: `NEW` (greenfield), `RECONFIGURE_EXISTING` (adop
 3. **Purpose & Success Criteria:** Who it serves and what makes the output genuinely useful.
 4. **Starting Point & Target Identity:** Greenfield project vs adopting an existing folder/repository, plus target `project_id` slug and human-readable name.
 
-- **First-Time vs Subsequent Onboarding:** On a user's **first onboarding**, briefly explain how **APWU Core**, a **project branch**, a **standalone final product**, and **`PDL-5W`** fit together. On **subsequent onboardings**, reuse valid non-sensitive preferences, inspect environment deltas, and **never inherit side-effect, write, install, or Data-Egress permissions** from any earlier project.
-- **No Unfamiliar Jargon:** Do not force non-technical users to choose tools, frameworks, or stacks they do not know — recommend concrete options with plain-language tradeoffs.
+- **First-Time vs Subsequent Onboarding:** On a user's **first onboarding**, briefly explain how **APWU Core**, a **project branch**, a **standalone final product**, and **`PDL-5W`** fit together, and propose `default_tech_level` (`vibe` | `balanced` | `expert`) + `adaptive_level_enabled` (`true` | `false`) in Stage 1 (`0` disk writes before Gate 1; write git-ignored `config/user_preferences.local.json` **only in Stage 2 after explicit Gate 1 approval**). On **subsequent onboardings (`/new 2+`)**, if `adaptive_level_enabled` is `true`, show `default_tech_level` as a 1-line opt-out reminder at Gate 1 and ask 1 line for the new project's `domain_level` with `[Recommended Default]` (if `adaptive_level_enabled` is `false`, skip asking and use the neutral style). Always inspect environment deltas and **never inherit side-effect, write, install, or Data-Egress permissions** from any earlier project. Store per-project communication mode in Stage 2 as 1 visible line inside `<branch>/_project/state.md` (`Communication Mode: tech=..., domain=...` or `off`), updatable anytime via natural chat or `/level <vibe|balanced|expert|off|on>`.
+- **No Unfamiliar Jargon:** Do not force non-technical users to choose tools, frameworks, or stacks they do not know — recommend concrete options with plain-language pros/cons and a safe `[Recommended Default]`.
 
 **Bare `/new` Rule:** If the user invokes `/new` or `/apwu-new` with missing items, **STOP and ask concisely in plain, non-jargon language**. Before **Gate 1** is explicitly approved:
 - **0 disk writes** (no `mkdir`, no `PROJECT.json`, no `git init`),
@@ -33,8 +33,13 @@ First establish the entry mode: `NEW` (greenfield), `RECONFIGURE_EXISTING` (adop
 - **0 network downloads or external data uploads**,
 - **0 premature PDP guessing** (never lock `project_type` or PDP silently).
 
-### 1.2 Full Contract `A–D` Required Before Gate 1
-Before requesting **Gate 1**, summarize and confirm groups `A–D`:
+### 1.2 Stage 1 `Tool Discovery` & Full Contract `A–D` Required Before Gate 1
+Run **Stage 1 `Tool Discovery`** before proposing tools:
+1. Probe local capabilities read-only (`doctor`, `sync-capabilities --dry-run --include-utilities`, and active ADE skills/MCPs).
+2. Research and vet external CLIs, skills, MCPs, or ADE plugins matched to the project domain (prefer thin CLI + `SKILL.md` over heavy MCP tool schemas where shell works).
+3. Present plain-language tradeoffs and **Opt-in recommendations** — explicitly including **`NotebookLM CLI` (`nlm`)** as a recommended Opt-in tool for large-document analysis (research papers, scientific reports, office documents, long books) — paired with the **mandatory Group `D` Cloud `Data-Egress Gate`** (forbidding silent cloud upload of private files without explicit user confirmation).
+
+Before requesting **Gate 1**, summarize and confirm groups `A–D` (using `PDL5W_EXECUTION_RHYTHM.md` / `docs/execution-rhythm.md` for `Session/Wave/Stop`, `Quick/Fast/Full` lanes, `Feasibility Probe`, `KV-Cache`, and `Tried & Failed Guard`):
 - **`A1` Intent & Outcome:** Core objective, deliverables, and measurable acceptance criteria.
 - **`A2` Starting Point & Boundaries:** Greenfield vs existing repo adoption, `project_id`, `project_type` (`software-tool` | `desktop-web-app` | `automation` | `research` | `domain-workflow`), read/write boundaries, and explicit `OUT_OF_SCOPE` items.
 - **`A3` Constraints & Sensitive Data:** Runtime/dependency rules, privacy/PII constraints, and restricted corpora/directories.

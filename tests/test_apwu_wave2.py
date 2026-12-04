@@ -45,8 +45,11 @@ class PublicStarterApwuWave2Tests(unittest.TestCase):
             "docs/user-guide.md",
             "docs/user-guide.vi.md",
             "docs/new-onboarding.md",
+            "docs/execution-rhythm.md",
             "presets/INDEX.md",
             "verify-core --portable",
+            "Community & Contributing",
+            "CSE",
         ):
             self.assertIn(token, readme)
 
@@ -54,6 +57,9 @@ class PublicStarterApwuWave2Tests(unittest.TestCase):
         self.assertIn("Agentic Project Workbench Unified", vi_readme)
         self.assertIn("user-guide.vi.md", vi_readme)
         self.assertIn("wb.py", vi_readme)
+        self.assertIn("Cộng Đồng Đóng Góp", vi_readme)
+        self.assertIn("CSE", vi_readme)
+        self.assertIn("execution-rhythm.md", vi_readme)
 
         for guide_rel in ("docs/user-guide.md", "docs/user-guide.vi.md"):
             guide = (ROOT / guide_rel).read_text(encoding="utf-8")
@@ -81,6 +87,16 @@ class PublicStarterApwuWave2Tests(unittest.TestCase):
         self.assertIn("Agentic Project Workbench Unified", comm)
         self.assertIn("Never emit bare choice questions in `NEEDS INPUT`", comm)
         self.assertIn("BEFORE -> AFTER", comm)
+        for token in ("vibe", "balanced", "expert", "adaptive_level_enabled", "user_preferences.local.json", "Project quality over pleasing"):
+            self.assertIn(token, comm)
+
+        rhythm = (ROOT / "docs/execution-rhythm.md").read_text(encoding="utf-8")
+        for token in ("Session", "Wave", "KV-Cache", "Feasibility Probe", "Tried & Failed", "Quick", "Fast", "Full"):
+            self.assertIn(token, rhythm)
+
+        research_pdp = (ROOT / "presets/research.md").read_text(encoding="utf-8")
+        for token in ("NotebookLM CLI", "Data-Egress Gate", "Opt-In"):
+            self.assertIn(token, research_pdp)
 
     def test_public_starter_bootstrap_pdp_pinning_and_negative_rollback(self):
         with tempfile.TemporaryDirectory(prefix=".apwu-pub-pdp-") as td:
