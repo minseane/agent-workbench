@@ -134,17 +134,6 @@ def load(root, selection, *, approved_roots, references=(), contract=None):
             raise ValueError(f"path is outside approved read scope: {artifact}")
 
     check(path.as_posix())
-    read_root = root
-    if path.as_posix().startswith(("02_SKILL_LIBRARY/local_catalog/", "skills/local_catalog/")) and not (Path(root) / path.as_posix()).is_file():
-        read_root = resolve_library_root(root)
-    data, checksum = stable_read(read_root, path.as_posix(), expected)
-    requested = sorted({relative(ref.removeprefix("./")).as_posix() for ref in references})
-    links = _link_paths(data) if requested else set()
-    pinned_refs = selection.get("reference_hashes")
-    if pinned_refs is not None and not isinstance(pinned_refs, dict):
-        raise ValueError("invalid reference_hashes in Skill selection")
-    core_manifest_hashes = None
-    loaded = []
     skill_posix = path.as_posix()
     for protected_prefix in (
         "skills/core",
@@ -153,8 +142,19 @@ def load(root, selection, *, approved_roots, references=(), contract=None):
         "02_SKILL_LIBRARY/source_variants",
         "02_SKILL_LIBRARY/local_catalog",
     ):
-        if within(skill_posix, [protected_prefix]) and not skill_posix.startswith(protected_prefix + "/"):
+        if within(skill_posix, [protected_prefix], case_insensitive=True) and not skill_posix.startswith(protected_prefix + "/"):
             raise ValueError(f"non-canonical protected skill path casing rejected: {skill_posix}")
+    read_root = root
+    if skill_posix.startswith(("02_SKILL_LIBRARY/local_catalog/", "skills/local_catalog/")) and not (Path(root) / skill_posix).is_file():
+        read_root = resolve_library_root(root)
+    data, checksum = stable_read(read_root, skill_posix, expected)
+    requested = sorted({relative(ref.removeprefix("./")).as_posix() for ref in references})
+    links = _link_paths(data) if requested else set()
+    pinned_refs = selection.get("reference_hashes")
+    if pinned_refs is not None and not isinstance(pinned_refs, dict):
+        raise ValueError("invalid reference_hashes in Skill selection")
+    core_manifest_hashes = None
+    loaded = []
     is_oss_managed = skill_posix.startswith(("skills/core/", "skills/third-party/"))
     is_core_imported = skill_posix.startswith((
         "02_SKILL_LIBRARY/source_candidates/",
