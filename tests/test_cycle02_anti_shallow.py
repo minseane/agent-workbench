@@ -1179,6 +1179,25 @@ class Cycle02AntiShallowTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "does not match contract job_id"):
                 workflow.prepare(root, bad_dec, job)
 
+        # 5. _is_macos_system_symlink allows only macOS /var -> /private/var and /tmp -> /private/tmp
+        class _FakePosix:
+            def __init__(self, raw, resolved):
+                self._raw = raw
+                self._resolved = resolved
+            def as_posix(self):
+                return self._raw
+            def resolve(self, strict=True):
+                return _FakePosix(self._resolved, self._resolved)
+
+        with patch.object(web_bridge.sys, "platform", "darwin"):
+            self.assertTrue(web_bridge._is_macos_system_symlink(_FakePosix("/var", "/private/var")))
+            self.assertTrue(web_bridge._is_macos_system_symlink(_FakePosix("/tmp", "/private/tmp")))
+            self.assertFalse(web_bridge._is_macos_system_symlink(_FakePosix("/var", "/evil")))
+            self.assertFalse(web_bridge._is_macos_system_symlink(_FakePosix("/etc", "/private/etc")))
+            self.assertFalse(web_bridge._is_macos_system_symlink(_FakePosix("/var/folders/tmp", "/private/var/folders/tmp")))
+        with patch.object(web_bridge.sys, "platform", "linux"):
+            self.assertFalse(web_bridge._is_macos_system_symlink(_FakePosix("/var", "/private/var")))
+
 
 if __name__ == "__main__":
     unittest.main()

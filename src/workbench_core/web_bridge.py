@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import shutil
 import stat
+import sys
 import zipfile
 
 from .layout import detect_layout
@@ -471,6 +472,19 @@ def pack_context(
     }
 
 
+def _is_macos_system_symlink(cursor):
+    """Allow macOS root OS symlinks (/var -> /private/var, /tmp -> /private/tmp) without allowing user symlinks."""
+    if sys.platform != "darwin":
+        return False
+    posix = cursor.as_posix()
+    if posix not in {"/var", "/tmp"}:
+        return False
+    try:
+        return cursor.resolve(strict=True).as_posix() == f"/private{posix}"
+    except OSError:
+        return False
+
+
 def _read_bounded_regular_source(root_path, layout, project_id, file_path, *, max_bytes, authorize_read):
     raw_candidate = Path(file_path)
     if not raw_candidate.is_absolute():
@@ -490,7 +504,8 @@ def _read_bounded_regular_source(root_path, layout, project_id, file_path, *, ma
                 raise ValueError(f"return artifact does not exist: {file_path}") from None
             if (cursor.is_symlink() or stat.S_ISLNK(cinfo.st_mode) or is_junction(cursor)
                     or getattr(cinfo, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
-                raise ValueError("return artifact path contains symlink or reparse point")
+                if not _is_macos_system_symlink(cursor):
+                    raise ValueError("return artifact path contains symlink or reparse point")
             if cursor.parent == cursor:
                 break
             cursor = cursor.parent
