@@ -19,7 +19,10 @@ def scalar(value):
         if not re.fullmatch(r"'(?:[^']|'')*'", value):
             raise ValueError("unterminated quoted string")
         return value[1:-1].replace("''", "'")
-    return re.split(r"\s+#", value, maxsplit=1)[0].strip()
+    for idx in range(len(value) - 1):
+        if value[idx].isspace() and value[idx + 1] == "#":
+            return value[:idx].strip()
+    return value.strip()
 
 def block(value, children):
     if value in {">", ">-", ">+", "|", "|-", "|+"}:
@@ -50,10 +53,14 @@ def field(key, value, children):
             return [scalar(line.strip()[2:]) for line in children]
     return block(value, children)
 
+_MAX_FRONTMATTER_BYTES = 65536
+
+
 def parse(data):
     result = dict.fromkeys(FIELDS)
     issues = result["issues"] = []
-    lines = data.decode("utf-8-sig").splitlines()
+    head_bytes = b"\n".join(data.splitlines()[:258])[:_MAX_FRONTMATTER_BYTES]
+    lines = head_bytes.decode("utf-8-sig").splitlines()
     if not lines or lines[0].strip() != "---":
         issues.append("no_frontmatter")
     else:

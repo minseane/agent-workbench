@@ -21,7 +21,7 @@ SRC = ROOT / ("03_CAPABILITY_ROUTING/src" if (ROOT / "03_CAPABILITY_ROUTING").is
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
-from workbench_core import checkpoints, cli, doctor, linter, orchestration, paths, projects, runtimes, skills_sync, web_bridge  # noqa: E402
+from workbench_core import checkpoints, cli, doctor, frontmatter, linter, orchestration, paths, projects, retrieval, runtimes, skills_sync, sync_capabilities, web_bridge, workflow  # noqa: E402
 from workbench_core.layout import detect_layout  # noqa: E402
 from workbench_core.models import Job  # noqa: E402
 
@@ -1142,6 +1142,42 @@ class Cycle02AntiShallowTests(unittest.TestCase):
         if LAYOUT.mode == "core":
             rcpt = json.loads((ROOT / "06_QA/workbench_runs/APWU_CYCLE02_BUILD1_2026-12-05/QA_RECEIPT_CYCLE02.json").read_text(encoding="utf-8"))
             self.assertEqual(_validate_receipt_provenances(rcpt), [])
+
+    def test_wave34_hardening_coverage_24_modules(self):
+        # 1. Negation strips 'please' clauses & Vietnamese negation, frontmatter bounds huge bodies
+        self.assertEqual(retrieval.words(retrieval.positive_query("do not please generate slides")), [])
+        self.assertEqual(retrieval.words(retrieval.positive_query("không dùng slides nhưng python")), ["python"])
+        huge_md = (
+            b"---\nname: ok\ndescription: fast\nlicense: AGPL-3.0\n"
+            b"compatibility: cli\nallowed-tools: [read]\nmetadata:\n  version: \"1.0\"\n---\n"
+            + (b"body line\n" * 20000)
+        )
+        parsed = frontmatter.parse(huge_md)
+        self.assertEqual(parsed["name"], "ok")
+        self.assertEqual(parsed["issues"], [])
+
+        # 2. Doctor >64-digit SemVer major returns None cleanly (no uncaught ValueError)
+        self.assertIsNone(doctor._parse_semver(("9" * 100) + ".0.0"))
+
+        # 3. sync_capabilities hashes transport auth headers so header changes rotate identity_hash
+        cfg_a = json.dumps([{"name": "s1", "enabled": True, "transport": {"type": "http", "url": "https://api.example.com/mcp", "headers": {"X-Auth": "a"}}}])
+        cfg_b = json.dumps([{"name": "s1", "enabled": True, "transport": {"type": "http", "url": "https://api.example.com/mcp", "headers": {"X-Auth": "b"}}}])
+        h_a = sync_capabilities.parse_codex_mcp_list_json(cfg_a)[0]["identity_hash"]
+        h_b = sync_capabilities.parse_codex_mcp_list_json(cfg_b)[0]["identity_hash"]
+        self.assertNotEqual(h_a, h_b)
+
+        # 4. workflow.prepare rejects mismatched routing decision job_id
+        with tempfile.TemporaryDirectory(prefix=".c02-wf-") as td:
+            root = Path(td)
+            job = Job(
+                job_id="JOB-B", objective="Run", intent="VERIFY", project="demo", scope="s",
+                inputs=[], allowed_reads=["x"], allowed_writes=["y"],
+                forbidden_side_effects=[], risk="low", constraints=[], outputs=[],
+                acceptance_criteria=["ok"], required_capabilities=[], approval_gates={}, integrator="lead",
+            )
+            bad_dec = {"status": "SELECTED", "plan": {"job_id": "JOB-A"}, "primary": {"id": "s1"}, "supporting": []}
+            with self.assertRaisesRegex(ValueError, "does not match contract job_id"):
+                workflow.prepare(root, bad_dec, job)
 
 
 if __name__ == "__main__":

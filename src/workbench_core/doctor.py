@@ -44,6 +44,8 @@ def _parse_semver(raw):
     match = _SEMVER_RE.fullmatch(raw)
     if not match:
         return None
+    if any(len(match.group(idx)) > 64 for idx in (1, 2, 3)):
+        return None
     major, minor, patch = (int(match.group(idx)) for idx in (1, 2, 3))
     raw_pre = match.group(4)
     if raw_pre is None:

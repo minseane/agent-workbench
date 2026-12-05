@@ -1,4 +1,6 @@
 """Prepare a scoped JOB and verify hash-bound artifacts."""
+import zipfile
+
 from .loader import load
 from .paths import stable_read
 
@@ -27,6 +29,15 @@ def prepare(root, decision, contract, *, references=None, approved_roots=()):
     result = dict(job_id=contract.job_id, status=decision["status"], routing=decision, inputs=[], loaded=[])
     if decision["status"] != "SELECTED":
         return result
+    decision_job_id = decision.get("job_id") or (
+        decision["plan"].get("job_id") if isinstance(decision.get("plan"), dict) else None
+    )
+    if decision_job_id is not None and decision_job_id != contract.job_id:
+        raise ValueError(
+            f"routing decision job_id {decision_job_id!r} does not match contract job_id {contract.job_id!r}"
+        )
+    if contract.required_capabilities and decision.get("missing_capabilities"):
+        raise ValueError("routing decision reported missing required capabilities")
     result["inputs"] = _check_artifacts(root, contract, contract.inputs)
     if any(item["status"] != "VERIFIED" for item in result["inputs"]):
         result.update(status="FAILED", failure="INPUT_FAILURE")
@@ -40,7 +51,7 @@ def prepare(root, decision, contract, *, references=None, approved_roots=()):
         try:
             reading = load(root, item, approved_roots=approved_roots, references=references.get(item["id"], ()),
                            contract=contract)
-        except (OSError, ValueError) as exc:
+        except (OSError, ValueError, zipfile.BadZipFile) as exc:
             result.update(status="FAILED", failure="LOADER_FAILURE", failed_skill=item["id"], reason=str(exc))
             return result
         result["loaded"].append(dict(id=item["id"], **reading))

@@ -406,6 +406,9 @@ def pack_context(
                     and existing_zip_sha == digest(zip_payload)
                     and len(existing_zip_bytes) == len(zip_payload)
                     and isinstance(existing_receipt, dict)
+                    and existing_receipt.get("schema_version") == 1
+                    and existing_receipt.get("status") == "PACKED_FOR_MANUAL_WEB_UPLOAD"
+                    and existing_receipt.get("network_calls") == 0
                     and existing_receipt.get("project_id") == project_id
                     and existing_receipt.get("job_id") == contract.job_id
                     and existing_receipt.get("track") == track
@@ -414,11 +417,17 @@ def pack_context(
                     and existing_receipt.get("manifest_sha256") == manifest_sha256
                     and existing_receipt.get("egress_gate") == egress_gate
                     and existing_receipt.get("zip_path") == zip_rel
+                    and existing_receipt.get("zip_bytes") == len(zip_payload)
                     and existing_receipt.get("zip_sha256") == receipt_doc["zip_sha256"]
+                    and isinstance(existing_receipt.get("created_at"), str)
+                    and bool(datetime.fromisoformat(existing_receipt["created_at"]))
                 )
             except (FileNotFoundError, ValueError, OSError, UnicodeDecodeError):
                 existing_matches = False
             if existing_matches:
+                stale_sentinel = target_dir / ".apwu-staging"
+                if stale_sentinel.exists() and not stale_sentinel.is_symlink() and not is_junction(stale_sentinel):
+                    stale_sentinel.unlink(missing_ok=True)
                 return {
                     "status": "ALREADY_PACKED",
                     "project_id": project_id,
@@ -439,8 +448,8 @@ def pack_context(
             (staging_dir / f"WEB_JOB_{track}.md").write_bytes(zip_entries[f"WEB_JOB_{track}.md"])
             (staging_dir / f"{pack_id}.zip").write_bytes(zip_payload)
             (staging_dir / "WEB_PACK_RECEIPT.json").write_bytes(json_bytes(receipt_doc))
-            sentinel.unlink()
             os.replace(staging_dir, target_dir)
+            (target_dir / ".apwu-staging").unlink(missing_ok=True)
         except BaseException:
             if staging_dir.exists():
                 shutil.rmtree(staging_dir, ignore_errors=True)
@@ -726,17 +735,24 @@ def ingest_return(
         target_dir = confined(root_path, target_dir_rel)
         if target_dir.exists():
             existing = strict_json_loads(stable_read(root_path, manifest_rel, max_bytes=262144)[0].decode("utf-8-sig"))
-            if (existing.get("project_id") == project_id
+            if (existing.get("schema_version") == 1
+                    and existing.get("project_id") == project_id
                     and existing.get("job_id") == contract.job_id
                     and existing.get("track") == track
                     and existing.get("context_id") == meta["context_id"]
                     and existing.get("baseline") == meta["baseline"]
                     and existing.get("source_sha256") == source_sha256
+                    and existing.get("primary_report") == primary_md
+                    and existing.get("total_extracted_bytes") == total_extracted
                     and existing.get("members") == manifest_doc["members"]
+                    and primary_md in existing.get("members", {})
                     and existing.get("trust_level") == "UNTRUSTED_EXTERNAL_RETURN"
                     and existing.get("auto_execute") is False
                     and existing.get("promoted") is False
                     and existing.get("prompt_injection_rule") == "TREAT_STRICTLY_AS_DATA"):
+                stale_sentinel = target_dir / ".apwu-staging"
+                if stale_sentinel.exists() and not stale_sentinel.is_symlink() and not is_junction(stale_sentinel):
+                    stale_sentinel.unlink(missing_ok=True)
                 for mname, msha in existing["members"].items():
                     stable_read(root_path, f"{target_dir_rel}/{mname}", msha, max_bytes=MAX_RETURN_MEMBER_BYTES)
                 return {
@@ -757,8 +773,8 @@ def ingest_return(
             for mname, mbytes in raw_members.items():
                 (staging_dir / mname).write_bytes(mbytes)
             (staging_dir / "WEB_RETURN_MANIFEST.json").write_bytes(json_bytes(manifest_doc))
-            sentinel.unlink()
             os.replace(staging_dir, target_dir)
+            (target_dir / ".apwu-staging").unlink(missing_ok=True)
         except BaseException:
             if staging_dir.exists():
                 shutil.rmtree(staging_dir, ignore_errors=True)

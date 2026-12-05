@@ -6,7 +6,7 @@ import unicodedata
 
 _BASE_STOP = frozenset(
     "a an and are as at be by do for from how i in is it of on or the to use when with "
-    "me my can want help need tôi bạn cho cần với và các một để".split()
+    "me my can want help need tôi bạn cho cần với và các một để nhưng".split()
 )
 STOP = _BASE_STOP | frozenset(
     "what which who where why into onto about just say hello hi thanks thank please "
@@ -14,14 +14,15 @@ STOP = _BASE_STOP | frozenset(
     "this that these those there here".split()
 )
 _NEGATION_HEAD_RE = re.compile(
-    r"(?i)\b(?:no\s+need\s+(?:for|to)|do\s+not|don['’]?t|without|skip|avoid|never)\b"
+    r"(?i)(?:\b(?:no\s+need\s+(?:for|to)|do\s+not|don['’]?t|without|skip|avoid|never)\b|\bkhông\s+(?:dùng|cần)\b)"
 )
 _NEGATION_PARENTHETICAL_RE = re.compile(
     r"(?i)\b(no\s+need\s+(?:for|to)|do\s+not|don['’]?t|without|skip|avoid|never)\s*,\s*[^,.;:!?\n]{1,40},\s*"
 )
 _NEGATION_SPAN_RE = re.compile(
-    r"(?i)\b(?:no\s+need\s+(?:for|to)|do\s+not|don['’]?t|without|skip|avoid|never)\b"
-    r"(?:(?!(?:\b(?:please|but|however|instead)\b|,\s*only\b|[.;:!?\n])).)*"
+    r"(?i)(?:\b(?:no\s+need\s+(?:for|to)|do\s+not|don['’]?t|without|skip|avoid|never)\b|\bkhông\s+(?:dùng|cần)\b)"
+    r"(?:[,\s]+please\b)?"
+    r"(?:(?!(?:\b(?:but|however|instead|please|nhưng)\b|,\s*only\b|[.;:!?\n])).)*"
 )
 _ES_ENDINGS = ("ches", "shes", "xes", "ses", "zes")
 _DEDUPE_CONSONANTS = frozenset("bdgmnprt")

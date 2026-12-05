@@ -896,24 +896,34 @@ class ProjectFactory:
                                 and rcpt_obj.get("project_id") == project_id
                                 and rcpt_obj.get("job_id") == orig_contract.job_id
                                 and rcpt_obj.get("gate2_ready") == "APPROVED"
-                                and isinstance(cp_id, str)
-                                and confined(self.root, f"{prefix}/state/checkpoints/{orig_contract.scope}/{cp_id}.json").is_file()):
+                                and isinstance(rcpt_obj.get("status"), str)
+                                and isinstance(rcpt_obj.get("pdp_check"), dict)
+                                and isinstance(rcpt_obj.get("ready_check"), dict)
+                                and isinstance(cp_id, str)):
+                            reconcile_result = {
+                                "status": rcpt_obj["status"],
+                                "project_id": project_id,
+                                "job": norm_job_rel,
+                                "gate2_ready": "APPROVED",
+                                "pdp_check": rcpt_obj["pdp_check"],
+                                "ready_check": rcpt_obj["ready_check"],
+                                "checkpoint_id": cp_id,
+                                "receipt": target_receipt_rel,
+                                "limitations": rcpt_obj.get("limitations"),
+                            }
+                            CheckpointStore(
+                                self,
+                                project_id,
+                                authorize_read=lambda p: None if candidate_contract.allows(p) else (_ for _ in ()).throw(
+                                    ValueError(f"JOB does not allow checkpoint read: {p}")
+                                ),
+                            ).resume(orig_contract.scope, cp_id)
                             can_reconcile = True
                     except (OSError, ValueError, UnicodeDecodeError):
                         can_reconcile = False
                 if can_reconcile:
                     _atomic_replace_bytes(job_target, json_bytes(updated_job_obj))
-                    return {
-                        "status": rcpt_obj["status"],
-                        "project_id": project_id,
-                        "job": norm_job_rel,
-                        "gate2_ready": "APPROVED",
-                        "pdp_check": rcpt_obj["pdp_check"],
-                        "ready_check": rcpt_obj["ready_check"],
-                        "checkpoint_id": rcpt_obj["checkpoint_id"],
-                        "receipt": target_receipt_rel,
-                        "limitations": rcpt_obj.get("limitations"),
-                    }
+                    return reconcile_result
                 raise ValueError(f"Stage 3 receipt already exists: {target_receipt_rel}")
 
             ready_status = "READY_WITH_LIMITATIONS" if limitations else "READY"

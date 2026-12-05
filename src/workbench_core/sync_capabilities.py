@@ -81,7 +81,9 @@ CLI_PROBES = cli_probes()
 def _prepare_probe_command(resolved, args, *, os_name=None):
     target_os = os_name or os.name
     if target_os == "nt" and Path(resolved).suffix.lower() == ".cmd":
-        comspec = os.environ.get("COMSPEC", "cmd.exe")
+        sys_root = os.environ.get("SystemRoot") or r"C:\Windows"
+        sys_cmd = Path(sys_root) / "System32" / "cmd.exe"
+        comspec = str(sys_cmd) if sys_cmd.is_file() else "cmd.exe"
         for item in (comspec, resolved, *args):
             if not isinstance(item, str) or any(ch in _CMD_UNSAFE_CHARS for ch in item):
                 raise ValueError("unsafe character in Windows .cmd probe argument")
@@ -260,7 +262,12 @@ def parse_codex_mcp_list_json(stdout):
         if not isinstance(mcp_type, str) or mcp_type not in _VALID_MCP_TYPES:
             raise ValueError(f"codex mcp entry[{idx}] invalid transport type")
         if transport.get("url"):
-            id_hash = _mcp_identity_hash(mcp_type, {"url": _sanitize_mcp_url(str(transport["url"]))})
+            url_desc = {"url": _sanitize_mcp_url(str(transport["url"]))}
+            for auth_key in ("bearer_token_env_var", "headers", "http_headers"):
+                if auth_key in transport and transport[auth_key] is not None:
+                    raw_auth = json.dumps(transport[auth_key], sort_keys=True, separators=(",", ":"))
+                    url_desc[f"{auth_key}_sha256"] = hashlib.sha256(raw_auth.encode("utf-8")).hexdigest()
+            id_hash = _mcp_identity_hash(mcp_type, url_desc)
         elif transport.get("command") is not None:
             env_obj = transport.get("env")
             env_hashes = None
@@ -463,16 +470,22 @@ def sync_capabilities(root, *, dry_run=True, today=None, runner=None, target="lo
         cli_entries = _probe_clis(
             observed_date, runner=None, os_name=os_name, workspace=root, include_utilities=include_utilities
         )
+        cli_coverage = "COMPLETE_PROBED_SET"
+        cli_evidence = f"Fresh local version probes via sync-capabilities on {observed_date}; no installs performed"
     elif os_name is not None or include_utilities:
         cli_entries = _probe_clis(
             observed_date, runner=run, os_name=os_name, workspace=root, include_utilities=include_utilities
         )
+        cli_coverage = "COMPLETE_PROBED_SET"
+        cli_evidence = f"Fresh local version probes via sync-capabilities on {observed_date}; no installs performed"
     else:
         cli_entries = list(old_cli["entries"])
+        cli_coverage = old_cli.get("entry_coverage", "CACHED_UNPROBED_BASELINE")
+        cli_evidence = old_cli.get("inventory_evidence", "Preserved cached CLI entries without re-probing")
     new_cli = {
         "entries": cli_entries,
-        "entry_coverage": "COMPLETE_PROBED_SET",
-        "inventory_evidence": f"Fresh local version probes via sync-capabilities on {observed_date}; no installs performed",
+        "entry_coverage": cli_coverage,
+        "inventory_evidence": cli_evidence,
         "schema_version": 1,
     }
     _validate_cli_table(new_cli)

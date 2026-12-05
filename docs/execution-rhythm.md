@@ -55,7 +55,24 @@ Score each axis `0 | 1 | 2` (`?` unknown -> `[min..max]` band): (1) **Scope & Vo
 
 ---
 
-## 6. Five Adaptation Paths, `KV-Cache`, Zero-Bloat `REJECT` & 3-Surface Doc-Sync Gate
+## 6. Mid-Project & Mid-Wave User Input Triage (`4-Axis Protocol`, `/new` & `W1..W5`)
+*(Applies whenever a user drops scattered ideas mid-Wave, reports multiple bugs, or delivers a large multi-topic burst during `/new` or across `W1..W5` — preventing both shallow ad-hoc patching and rigid stalls. **Pre-Gate-1 Guard:** Before `Onboarding Gate 1`, keep all triage tables, updated proposals, and deferred items in chat/`OPEN` with `0` disk writes; `changes.md`, `WORK.json`, and `project lock-plan` apply strictly after Gate 1/2 once the workspace and `JOB` exist.)*
+1. **Safe Mid-Wave Isolation & `Extract-Once` Decomposition:** Finish or isolate the active atomic file/staging write first (never leave partial/half-promoted state); parse the entire message once into numbered atomic items tagged `[LOCKED_DECISION | DIAGNOSTIC_SIGNAL | UPGRADE_IDEA | QUESTION]`.
+2. **4-Axis Triage Matrix (NOT just Impact + Effort):** Score every item on 4 axes:
+   - **(1) Impact & Goal Value:** `High | Med | Low`.
+   - **(2) Workload & Blast Radius:** `S / M / L / XL` + `Tier 1 / 2 / 3` + affected docs/tests (`Surface A/B/C`).
+   - **(3) Rework / Coupling Risk If Deferred:** `Breaks In-Flight Work` *(must handle now)* | `Partial Rework Later` | `Cleanly Decoupled` *(safe to defer cleanly)*.
+   - **(4) Research & Verification Depth Needed:** `Clear Ready` | `Repo/Doc Verify` *(check code/specs first)* | `Deep Recon` *(Leaf-to-Tree systemic trace, `Feasibility Probe`, or optional Web-AI/`nlm`)* — **never rush deep unknowns as shallow inline guesses**.
+3. **Deterministic Precedence & Routing (`Critical Blocker Override / Re-Wave > Inline In-Session > Parallel Session > Deferred W5 Backlog` — applies unconditionally for `1` item or `>= 3` items):**
+   - **High Rework Risk (`Breaks In-Flight Work`), Security/Contract Break, OR Alters Locked `W2` Scope/Architecture (`M/L/XL`, `Tier 1`)** -> **`Critical Blocker Override` / `Re-Wave & Plan Wave 2`** (halt conflicting `W3` promotion, run required recon/systemic trace, update design/spec; pre-Gate-1 updates stay in chat, while `W2+` runs Plan Red-Team critic on altered seams and re-locks `project lock-plan` before resuming build).
+   - **`S` + Clear + Leaf (`Tier 2/3`) without Breaking In-Flight Work** -> **`Inline In-Session`** (fold into current Wave, run Tier 0 verify).
+   - **Disjoint Research/Docs/QA Track** -> **`Separate Parallel Session`** (`[OUTBOUND / RETURN PROMPT]`).
+   - **Valuable & Cleanly Decoupled** -> **`Separate Deferred / W5 Backlog`** (keep in chat/`OPEN` pre-Gate-1, or log in `<branch>/_project/registers/changes.md` / `tasks/WORK.json` post-Gate-1 so nothing is silently dropped).
+4. **Structured Burst Gate (`>= 3` items):** Present ONE compact triage table (`Item | Type | 4-Axis Score | Route | Reason`) with concrete `Before/After` and `[Recommended Default]`, execute in strict priority order (`Blockers/Systemic` -> `Inline Quick Wins` -> `Re-Plan / Next Wave` -> `Deferred W5`), and confirm 1-to-1 coverage at closeout.
+
+---
+
+## 7. Five Adaptation Paths, `KV-Cache`, Zero-Bloat `REJECT` & 3-Surface Doc-Sync Gate
 - **Five Dynamic Adaptation Paths:** `Inline In-Session / Re-Wave` | `Expand Plan / Add Session` | `Separate Parallel Session` | `Separate Deferred / After Current Session` | `Critical Blocker Override`.
 - **`KV-Cache` Discipline (`Static Top -> Dynamic Bottom`):** Put fixed role briefs and sorted invariants at the top; put mutable `task_id` / file lists at the bottom.
 - **Five Zero-Bloat Refinements:** `Feasibility Probe` (`VIABLE` | `NOT-VIABLE` | `BLOCKED_MISSING_SOURCE`), `Quick / Fast / Full` lanes on the same harness, `Compact Project Map` (`[EXISTING]`/`[PLANNED_TO_CREATE]`/`[NEEDS_VERIFY]`/`[OUT_OF_SCOPE]`), `Tried & Failed Guard` (`Fix-Loop Cap = 2`, `[TRIED & FAILED]`), and `[Recommended Default]` on `[DECISION GRILL]` stops.

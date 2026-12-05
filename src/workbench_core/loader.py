@@ -29,10 +29,17 @@ def _core_imported_reference_hashes(root_path):
     return hashes
 
 
+_MAX_CANONICAL_MEMBER_BYTES = 10 * 1024 * 1024
+
+
 def _zip_member_bytes(archive_bytes, member_rel, archive_rel):
-    """Safely look up a normalized member inside verified in-memory ZIP bytes."""
+    """Safely look up and stream-read a normalized member inside verified in-memory ZIP bytes."""
     target = relative(member_rel).as_posix()
-    with zipfile.ZipFile(BytesIO(archive_bytes), "r") as zf:
+    try:
+        zf_cm = zipfile.ZipFile(BytesIO(archive_bytes), "r")
+    except zipfile.BadZipFile as exc:
+        raise ValueError(f"invalid source archive {archive_rel}: {exc}") from exc
+    with zf_cm as zf:
         members = {}
         for info in zf.infolist():
             unix_mode = info.external_attr >> 16
@@ -53,7 +60,24 @@ def _zip_member_bytes(archive_bytes, member_rel, archive_rel):
         info = members.get(target)
         if info is None:
             raise ValueError(f"canonical skill reference missing from verified source archive: {member_rel}")
-        return zf.read(info)
+        if info.compress_type not in {zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED}:
+            raise ValueError(f"unsupported compression method in source archive {archive_rel}")
+        if info.file_size < 0 or info.file_size > _MAX_CANONICAL_MEMBER_BYTES:
+            raise ValueError(f"canonical skill reference exceeds byte cap: {member_rel}")
+        chunks = []
+        total_read = 0
+        with zf.open(info, "r") as stream:
+            while True:
+                chunk = stream.read(65536)
+                if not chunk:
+                    break
+                total_read += len(chunk)
+                if total_read > _MAX_CANONICAL_MEMBER_BYTES:
+                    raise ValueError(f"canonical skill reference exceeds byte cap: {member_rel}")
+                chunks.append(chunk)
+        if total_read != info.file_size:
+            raise ValueError(f"canonical archive size mismatch for {member_rel}")
+        return b"".join(chunks)
 
 
 def _core_canonical_archive_hash(read_root, full_rel, *, pinned_source=None):

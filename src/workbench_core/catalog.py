@@ -3,13 +3,26 @@ from collections import Counter, defaultdict
 import os
 from pathlib import Path, PurePosixPath, PureWindowsPath
 import re
+import stat
 import tempfile
 
 from .frontmatter import parse
 from .layout import detect_layout
 from .ledger import _lock
 from .loader import REF_TYPES, _link_paths
-from .paths import HEX, JSON_MISSING, json_bytes, read_json, read_optional_json, resolve_library_root, safe_path, stable_read, within
+from .paths import (
+    HEX,
+    JSON_MISSING,
+    _safe_link_count,
+    is_junction,
+    json_bytes,
+    read_json,
+    read_optional_json,
+    resolve_library_root,
+    safe_path,
+    stable_read,
+    within,
+)
 
 LIBRARY = "02_SKILL_LIBRARY"
 LOCAL = LIBRARY + "/local_catalog"
@@ -253,6 +266,10 @@ def _apply_v2_policy(canonical_rows, allowed_scopes, policy, mechanisms):
         if unknown:
             raise ValueError(f"mechanism cluster {cluster.get('cluster_id')} has unknown IDs: {sorted(unknown)}")
 
+    unknown_branch_scopes = sorted(set(branch_assignments) - set(allowed_scopes))
+    if unknown_branch_scopes:
+        raise ValueError(f"branch_scope_assignments references unknown scope(s): {unknown_branch_scopes}")
+
     active_ids = protected_ids | extra_ids
     canonical_v2 = []
     for row in canonical_rows:
@@ -265,6 +282,8 @@ def _apply_v2_policy(canonical_rows, allowed_scopes, policy, mechanisms):
             for branch_id, branch_sids in branch_assignments.items():
                 if branch_id in allowed_scopes and sid in branch_sids:
                     scopes.add(branch_id)
+            if sid in exclusive_ids and not scopes:
+                raise ValueError(f"branch_exclusive skill {sid!r} has no valid assigned branch scope")
             if sid not in exclusive_ids or not scopes:
                 scopes.add("GENERAL")
             if not scopes <= allowed_scopes:
@@ -450,41 +469,66 @@ def _classify_license_text(text, label):
 _classify_permissive_license_text = _classify_license_text
 
 
+def _read_regular_license_text(path, *, label=None):
+    target = Path(path)
+    if target.is_symlink() or is_junction(target):
+        raise ValueError(f"symlink or junction rejected in license check: {label or target.name}")
+    info = target.lstat()
+    if (not stat.S_ISREG(info.st_mode)
+            or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+            or not _safe_link_count(target, info)):
+        raise ValueError(f"license file must be a regular single-link file: {label or target.name}")
+    return target.read_text(encoding="utf-8-sig", errors="replace")
+
+
 def verify_upstream_license(upstream_dir):
     """Require explicit MIT, Apache-2.0, BSD, GPL-3.0, or AGPL-3.0 license files without disallowed terms."""
     upath = Path(upstream_dir)
-    if not upath.is_dir():
-        raise ValueError(f"upstream skill pack does not exist: {upath}")
+    if upath.is_symlink() or is_junction(upath) or not upath.is_dir():
+        raise ValueError(f"upstream skill pack must be a regular directory: {upath}")
 
     lic_paths = []
     for candidate_name in ("LICENSE", "LICENSE.txt", "LICENSE.md"):
         candidate = upath / candidate_name
-        if candidate.is_file():
+        if candidate.exists() or candidate.is_symlink():
+            if candidate.is_dir():
+                continue
             lic_paths.append(candidate)
     if not lic_paths:
         raise ValueError(f"vendored third-party skill pack missing LICENSE file: {upath.name}")
 
     spdx_found = []
     for lp in lic_paths:
-        spdx_found.append(_classify_license_text(lp.read_text(encoding="utf-8-sig", errors="replace"), f"{upath.name}/{lp.name}"))
+        spdx_found.append(_classify_license_text(_read_regular_license_text(lp, label=f"{upath.name}/{lp.name}"), f"{upath.name}/{lp.name}"))
     if len(set(spdx_found)) > 1:
         raise ValueError(f"conflicting top-level license types in {upath.name}: {spdx_found}")
 
-    for extra in sorted(upath.rglob("*")):
-        if not extra.is_file() or extra in lic_paths:
-            continue
-        uname = extra.name.upper()
-        if uname.startswith(("LICENSE", "COPYING", "NOTICE")):
-            txt = extra.read_text(encoding="utf-8-sig", errors="replace")
-            if _DISALLOWED_LICENSES_RE.search(txt) or (uname.startswith("NOTICE") and re.search(r"(?i)\bproprietary\b", txt)):
-                raise ValueError(f"disallowed license notice in {upath.name}/{extra.relative_to(upath).as_posix()}")
-            if uname.startswith(("LICENSE", "COPYING")):
-                nested_spdx = _classify_license_text(txt, f"{upath.name}/{extra.relative_to(upath).as_posix()}")
-                if nested_spdx != spdx_found[0]:
-                    raise ValueError(
-                        f"conflicting nested license {nested_spdx} in "
-                        f"{upath.name}/{extra.relative_to(upath).as_posix()} (expected {spdx_found[0]})"
-                    )
+    seen_lic = set(lic_paths)
+    for dirpath, dirnames, filenames in os.walk(upath, followlinks=False):
+        cur_dir = Path(dirpath)
+        kept = []
+        for dname in sorted(dirnames):
+            sub = cur_dir / dname
+            if sub.is_symlink() or is_junction(sub):
+                raise ValueError(f"symlink or junction rejected inside upstream pack: {upath.name}/{dname}")
+            kept.append(dname)
+        dirnames[:] = kept
+        for fname in sorted(filenames):
+            extra = cur_dir / fname
+            if extra in seen_lic:
+                continue
+            uname = extra.name.upper()
+            if uname.startswith(("LICENSE", "COPYING", "NOTICE")):
+                rel_lbl = f"{upath.name}/{extra.relative_to(upath).as_posix()}"
+                txt = _read_regular_license_text(extra, label=rel_lbl)
+                if _DISALLOWED_LICENSES_RE.search(txt) or (uname.startswith("NOTICE") and re.search(r"(?i)\bproprietary\b", txt)):
+                    raise ValueError(f"disallowed license notice in {rel_lbl}")
+                if uname.startswith(("LICENSE", "COPYING")):
+                    nested_spdx = _classify_license_text(txt, rel_lbl)
+                    if nested_spdx != spdx_found[0]:
+                        raise ValueError(
+                            f"conflicting nested license {nested_spdx} in {rel_lbl} (expected {spdx_found[0]})"
+                        )
 
     return spdx_found[0], lic_paths[0].name
 
@@ -519,8 +563,8 @@ def build_oss(root):
 
     root_license_path = root_path / "LICENSE"
     root_spdx = (
-        _classify_license_text(root_license_path.read_text(encoding="utf-8-sig", errors="replace"), "LICENSE")
-        if root_license_path.is_file()
+        _classify_license_text(_read_regular_license_text(root_license_path, label="LICENSE"), "LICENSE")
+        if (root_license_path.exists() or root_license_path.is_symlink())
         else None
     )
 
