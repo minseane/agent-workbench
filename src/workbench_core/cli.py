@@ -30,6 +30,7 @@ from .paths import digest, json_bytes, read_json, relative, stable_read, strict_
 from .router import route
 from .skills_sync import list_curated_sources, sync_curated_source
 from .sync_capabilities import sync_capabilities
+from .web_bridge import ALLOWED_WEB_PROVIDERS, ingest_return, pack_context
 from .workflow import prepare, verify_outputs
 
 ROOT = discover_repo_root(__file__)
@@ -183,7 +184,31 @@ def _add_project_commands(commands):
                              help="Verify optional _project/pdp.json pin against presets_manifest.json and preset SHA-256")
             sub.add_argument("--check-ready", action="store_true",
                              help="Verify Stage 3 READY contract (--check-pdp, gate2_ready == APPROVED, and updated _project/state.md)")
+            sub.add_argument("--check-plan-lock", action="store_true",
+                             help="Verify W2 Plan Red-Team Gate receipt and locked plan SHA-256")
         sub.add_argument("--job", required=True)
+    ready_cmd = project.add_parser("ready")
+    ready_cmd.add_argument("project_id")
+    ready_cmd.add_argument("--job", required=True)
+    ready_cmd.add_argument("--approve-gate2", action="store_true",
+                           help="Explicit Gate 2 confirmation required for atomic Stage 3 readiness")
+    ready_cmd.add_argument("--summary", help="Optional Stage 3 state summary to append before ready check")
+    ready_cmd.add_argument("--limitations", help="Optional accepted tool/capability limitations -> READY_WITH_LIMITATIONS")
+    ready_cmd.add_argument("--receipt", help="Optional Stage 3 receipt path under <qa_runs_dir>/<project_id>/stage3/*.json")
+    lock_plan_cmd = project.add_parser("lock-plan")
+    lock_plan_cmd.add_argument("project_id")
+    _require_write_args(lock_plan_cmd)
+    lock_plan_cmd.add_argument("--plan", required=True, help="Branch-relative plan path (e.g. docs/plan.md)")
+    lock_plan_cmd.add_argument("--draft-sha", required=True, help="SHA-256 of pre-critique plan draft")
+    lock_plan_cmd.add_argument("--critic-provenance", required=True,
+                               choices=("CROSS_MODEL", "FRESH_CONTEXT_SAME_HOST", "MANUAL_FRESH_CONTEXT_REQUIRED"))
+    lock_plan_cmd.add_argument("--critic-model", required=True)
+    lock_plan_cmd.add_argument("--critical-findings", type=int, required=True)
+    lock_plan_cmd.add_argument("--resolution", action="append", default=[],
+                               help="Resolution recorded for each critical critic finding")
+    lock_plan_cmd.add_argument("--plan-wave", type=int, choices=(1, 2), default=1)
+    lock_plan_cmd.add_argument("--approve-plan", action="store_true",
+                               help="Explicit user approval locking W2 plan before W3 build")
     create = project.add_parser("create")
     create.add_argument("project_id")
     create.add_argument("--type", dest="project_type", choices=PROJECT_TYPES, required=True)
@@ -228,11 +253,15 @@ def _add_project_commands(commands):
             for field in ("depends-on", "read", "write", "approval-gate"):
                 sub.add_argument(f"--{field}", action="append", default=[])
             sub.add_argument("--accept", action="append", required=True)
+            sub.add_argument("--require-plan-lock", action="store_true",
+                             help="Enforce W2 Plan Lock verification before adding W3 build work")
         if action == "transition":
             sub.add_argument("--to", choices=sorted(set(TRANSITIONS) - {"INTEGRATED"}), required=True)
             sub.add_argument("--actor", required=True)
             sub.add_argument("--evidence", action="append", default=[], metavar="PATH")
             sub.add_argument("--lease-seconds", type=int, default=3600)
+            sub.add_argument("--require-plan-lock", action="store_true",
+                             help="Enforce W2 Plan Lock verification before transitioning W3 build work")
         if action == "integrate":
             sub.add_argument("--actor", required=True)
             sub.add_argument("--promote", action="append", default=[], metavar="SOURCE=DESTINATION")
@@ -303,6 +332,8 @@ def parser():
     commands.add_parser("eval")
     doctor_cmd = commands.add_parser("doctor")
     doctor_cmd.add_argument("--portable", action="store_true", default=None)
+    doctor_cmd.add_argument("--check-update", action="store_true",
+                            help="Opt-in read-only check for newer upstream GitHub releases")
     verify_core_cmd = commands.add_parser("verify-core")
     verify_core_cmd.add_argument("--portable", action="store_true")
     verify_core_cmd.add_argument("--check-bridges", action="store_true")
@@ -326,6 +357,29 @@ def parser():
     skills_sync_cmd.add_argument("--list", action="store_true", help="List curated skill sources")
     skills_sync_cmd.add_argument("--source", help="Curated skill source ID to sync into local_catalog/")
     skills_sync_cmd.add_argument("--dry-run", action="store_true")
+    pack_cmd = commands.add_parser("pack-context")
+    pack_cmd.add_argument("--project", dest="project_id", required=True)
+    pack_cmd.add_argument("--job", required=True)
+    pack_cmd.add_argument("--brief", required=True, help="WEB_JOB_<track>.md brief path")
+    pack_cmd.add_argument("--track", required=True)
+    pack_cmd.add_argument("--file", action="append", default=[], help="Allowlisted input file to include")
+    pack_cmd.add_argument("--provider", choices=sorted(ALLOWED_WEB_PROVIDERS), default="chatgpt_web")
+    pack_cmd.add_argument("--purpose", default="deep-research-or-qa")
+    pack_cmd.add_argument("--expires-at")
+    pack_cmd.add_argument("--baseline", default="working-tree")
+    pack_cmd.add_argument("--gate")
+    pack_cmd.add_argument("--egress-gate", default="data_egress")
+    pack_cmd.add_argument("--dry-run", action="store_true")
+    ingest_cmd = commands.add_parser("ingest-return")
+    ingest_cmd.add_argument("--project", dest="project_id", required=True)
+    ingest_cmd.add_argument("--job", required=True)
+    ingest_cmd.add_argument("--track", required=True)
+    ingest_cmd.add_argument("--file", required=True, help="Downloaded return .zip or merged RETURN_<track>.md")
+    ingest_cmd.add_argument("--gate")
+    ingest_cmd.add_argument("--pack-context")
+    ingest_cmd.add_argument("--expected-context-id")
+    ingest_cmd.add_argument("--expected-baseline")
+    ingest_cmd.add_argument("--dry-run", action="store_true")
     _add_project_commands(commands)
     return cli
 
@@ -501,6 +555,21 @@ def _authorize_read(contract, path):
 
 def _work_output(item):
     return {"kind": "task" if isinstance(item, Task) else "work-package", **asdict(item)}
+
+
+def _resolve_branch_factory(project_id, registry_path, local_registry_path, contract, branch_read):
+    branch_read(registry_path)
+    guarded_factory = ProjectFactory(ROOT, include_local=True, authorize_read=branch_read)
+    local_target = ROOT / local_registry_path
+    local_exists = local_target.exists() or local_target.is_symlink()
+    if local_exists and contract.allows(local_registry_path):
+        return guarded_factory
+    tracked_entries = guarded_factory._read_registry_file(registry_path)
+    if project_id in tracked_entries:
+        return ProjectFactory(ROOT, include_local=False, authorize_read=branch_read)
+    if local_exists:
+        branch_read(local_registry_path)
+    return guarded_factory
 
 
 def _project_dispatch(args):
@@ -703,18 +772,7 @@ def _project_dispatch(args):
         _authorize_read(contract, rel)
 
     def resolve_branch_factory():
-        branch_read(registry_path)
-        guarded_factory = ProjectFactory(ROOT, include_local=True, authorize_read=branch_read)
-        local_target = ROOT / local_registry_path
-        local_exists = local_target.exists() or local_target.is_symlink()
-        if local_exists and contract.allows(local_registry_path):
-            return guarded_factory
-        tracked_entries = guarded_factory._read_registry_file(registry_path)
-        if project_id in tracked_entries:
-            return ProjectFactory(ROOT, include_local=False, authorize_read=branch_read)
-        if local_exists:
-            branch_read(local_registry_path)
-        return guarded_factory
+        return _resolve_branch_factory(project_id, registry_path, local_registry_path, contract, branch_read)
 
     if args.command == "project":
         if contract.project != project_id:
@@ -734,7 +792,35 @@ def _project_dispatch(args):
                 result["ready_check"] = ready_res
             elif args.check_pdp:
                 result["pdp_check"] = branch_factory.check_pdp(project_id, authorize_read=branch_read)
+            if args.check_plan_lock:
+                result["plan_lock"] = branch_factory.verify_plan_lock(project_id, authorize_read=branch_read)
             return result
+        if args.action == "ready":
+            return branch_factory.mark_ready(
+                project_id,
+                args.job,
+                approve_gate2=args.approve_gate2,
+                summary=args.summary,
+                limitations=args.limitations,
+                receipt_rel=args.receipt,
+                authorize_read=branch_read,
+            )
+        if args.action == "lock-plan":
+            def authorize_lock(path):
+                _authorize_write(contract, path, args.gate)
+            return branch_factory.lock_plan(
+                project_id,
+                plan_path=args.plan,
+                draft_sha256=args.draft_sha,
+                critic_provenance=args.critic_provenance,
+                critic_model=args.critic_model,
+                critical_findings_count=args.critical_findings,
+                resolutions=args.resolution,
+                plan_wave=args.plan_wave,
+                approve_plan=args.approve_plan,
+                authorize=authorize_lock,
+                authorize_read=branch_read,
+            )
         if args.action == "status":
             return {"project_id": project_id, "status": branch_factory.lifecycle(project_id)}
         if args.action == "set-status":
@@ -798,6 +884,11 @@ def _project_dispatch(args):
     for path in (store.path, store.path + ".tmp", store.lock):
         authorize(path)
         branch_read(path)
+    if args.action in {"add", "transition"} and (
+        getattr(args, "require_plan_lock", False)
+        or contract.intent.strip().upper() in {"W3_BUILD", "BUILD_W3"}
+    ):
+        factory.verify_plan_lock(project_id, authorize_read=branch_read)
     if args.action == "add":
         if args.integrator != contract.integrator:
             raise ValueError("work integrator must match the JOB integrator")
@@ -865,6 +956,70 @@ def dispatch(args):
         host_source = None
     if command in {"project", "task", "checkpoint"}:
         return _project_dispatch(args), 0
+    if command in {"pack-context", "ingest-return"}:
+        project_id = slug(args.project_id)
+        contract = _job(args.job)
+        layout_now = detect_layout(ROOT)
+        projects_dir = layout_now.projects_dir
+        prefix = f"{projects_dir}/{project_id}"
+        if contract.project != project_id:
+            raise ValueError("JOB project does not match the branch")
+
+        def branch_read_web(path):
+            rel = relative(path).as_posix()
+            if within(rel, [projects_dir], case_insensitive=(os.name == "nt")) and not within(rel, [prefix]):
+                raise ValueError("JOB cannot read another project branch")
+            _authorize_read(contract, rel)
+
+        factory = _resolve_branch_factory(
+            project_id,
+            detect_layout(ROOT).branch_registry_path,
+            detect_layout(ROOT).local_branch_registry_path,
+            contract,
+            branch_read_web,
+        )
+        for path in (f"{prefix}/PROJECT.json", f"{prefix}/state/lifecycle.json"):
+            branch_read_web(path)
+        manifest = factory.validate(project_id)
+        if contract.integrator != manifest.integrator:
+            raise ValueError("JOB integrator does not match the branch integrator")
+
+        def authorize_web_write(path):
+            write_gate = args.gate or ("data_egress" if command == "pack-context" else None)
+            _authorize_write(contract, path, write_gate)
+
+        if command == "pack-context":
+            return pack_context(
+                ROOT,
+                project_id,
+                contract,
+                args.brief,
+                track=args.track,
+                files=args.file,
+                target_provider=args.provider,
+                purpose=args.purpose,
+                expires_at=args.expires_at,
+                baseline=args.baseline,
+                gate=args.gate,
+                egress_gate=args.egress_gate,
+                dry_run=args.dry_run,
+                authorize_read=branch_read_web,
+                authorize_write=authorize_web_write,
+            ), 0
+        return ingest_return(
+            ROOT,
+            project_id,
+            contract,
+            args.track,
+            args.file,
+            gate=args.gate,
+            pack_context_rel=args.pack_context,
+            expected_context_id=args.expected_context_id,
+            expected_baseline=args.expected_baseline,
+            dry_run=args.dry_run,
+            authorize_read=branch_read_web,
+            authorize_write=authorize_web_write,
+        ), 0
     if hasattr(args, "registry"):
         index_path = _registry_path(args.registry)
     if command == "build-registry":
@@ -917,7 +1072,7 @@ def dispatch(args):
         return {"tests":result.testsRun, "failures":len(result.failures), "errors":len(result.errors),
                 "skipped":len(result.skipped), "status":"PASS" if ok else "FAIL"}, int(not ok)
     if command == "doctor":
-        report = run_doctor(ROOT, portable=args.portable)
+        report = run_doctor(ROOT, portable=args.portable, check_update=args.check_update)
         return report, 0 if report["status"] == "PASS" else 3
     if command == "verify-core":
         report = verify_core(

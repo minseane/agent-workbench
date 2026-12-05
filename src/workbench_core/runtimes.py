@@ -18,7 +18,7 @@ from .projects import confined
 _CORE_ROOT = discover_repo_root(__file__)
 _RUNTIME_PROFILES_REL = Path("03_CAPABILITY_ROUTING/config/runtime_profiles.json")
 _RUNTIME_PROFILES_LOCAL_REL = Path("03_CAPABILITY_ROUTING/config/runtime_profiles.local.json")
-FORBIDDEN_ALIASES = frozenset({"flash_lite", "flash", "pro"})
+_ALLOWED_REASONING_EFFORTS = frozenset({"minimal", "low", "medium", "high", "xhigh"})
 _CMD_UNSAFE_CHARS = frozenset('&|<>^%!"\r\n\0')
 
 _QUOTA_ERROR_RE = re.compile(
@@ -51,37 +51,79 @@ def _prepare_execution_args(executable, args):
     return args
 
 
-def _validate_model_value(model, context="runtime profile"):
+def _normalize_forbidden_aliases(raw, *, source="runtime_profiles.json"):
+    if raw is None:
+        return ()
+    if not isinstance(raw, list) or not all(isinstance(item, str) and item.strip() and "\0" not in item for item in raw):
+        raise ValueError(f"{source}: forbidden_opaque_aliases must be a list of non-empty strings")
+    return tuple(item.strip() for item in raw)
+
+
+def _normalize_model_effort_caps(raw, *, source="runtime_profiles.json"):
+    if raw is None:
+        return {}
+    if not isinstance(raw, dict):
+        raise ValueError(f"{source}: model_effort_caps must be a JSON object")
+    caps = {}
+    for pattern, allowed in raw.items():
+        if not isinstance(pattern, str) or not pattern.strip() or "\0" in pattern:
+            raise ValueError(f"{source}: model_effort_caps keys must be non-empty strings")
+        if not isinstance(allowed, list) or not allowed or not all(
+            isinstance(item, str) and item.strip() and "\0" not in item for item in allowed
+        ):
+            raise ValueError(f"{source}: model_effort_caps[{pattern!r}] must be a non-empty list of efforts")
+        normalized_efforts = []
+        for item in allowed:
+            effort = item.strip().casefold()
+            if effort not in _ALLOWED_REASONING_EFFORTS:
+                raise ValueError(
+                    f"{source}: model_effort_caps[{pattern!r}] contains invalid reasoning effort {item!r}"
+                )
+            if effort not in normalized_efforts:
+                normalized_efforts.append(effort)
+        caps[pattern.strip()] = tuple(normalized_efforts)
+    return caps
+
+
+def _validate_model_value(model, context="runtime profile", *, forbidden_aliases=()):
     if model is None:
         return None
     if not isinstance(model, str) or not model.strip() or "\0" in model:
         raise ValueError(f"{context}: invalid model value")
-    if model.strip().casefold() in FORBIDDEN_ALIASES:
+    aliases = {alias.strip().casefold() for alias in forbidden_aliases if isinstance(alias, str) and alias.strip()}
+    if model.strip().casefold() in aliases:
         raise ValueError(f"{context}: forbidden opaque model alias")
     return model.strip()
 
 
-_ALLOWED_REASONING_EFFORTS = frozenset({"minimal", "low", "medium", "high"})
-
-
-def _validate_effort_for_model(model, effort, context="runtime profile"):
+def _validate_effort_for_model(model, effort, context="runtime profile", *, model_effort_caps=None):
     if effort is None:
         return None
     if not isinstance(effort, str) or not effort.strip() or "\0" in effort:
         raise ValueError(f"{context}: invalid reasoning effort value")
     normalized = effort.strip()
     lowered = normalized.casefold()
-    if lowered.startswith("xhigh") or lowered not in _ALLOWED_REASONING_EFFORTS:
-        raise ValueError(f"{context}: forbidden reasoning effort (expected minimal/low/medium/high; xhigh+ prohibited)")
-    if model and "astra" in model.casefold() and lowered == "high":
-        raise ValueError(f"{context}: astra model prohibits high effort; use 'medium'")
+    if lowered not in _ALLOWED_REASONING_EFFORTS:
+        raise ValueError(
+            f"{context}: forbidden reasoning effort (expected minimal/low/medium/high/xhigh)"
+        )
+    if model and model_effort_caps:
+        model_cf = model.casefold()
+        for pattern, allowed in model_effort_caps.items():
+            if pattern.casefold() in model_cf:
+                allowed_cf = {item.strip().casefold() for item in allowed}
+                if lowered not in allowed_cf:
+                    raise ValueError(
+                        f"{context}: model matching {pattern!r} prohibits effort {normalized!r} "
+                        f"(allowed: {', '.join(allowed)})"
+                    )
     return normalized
 
 
 _KNOWN_RUNTIME_NAMES = frozenset({"codex", "claude-code", "antigravity", "opencode"})
 
 
-def _validate_runtime_entry(rname, rcfg, *, source):
+def _validate_runtime_entry(rname, rcfg, *, source, forbidden_aliases=(), model_effort_caps=None):
     if not isinstance(rname, str) or not rname.strip() or not isinstance(rcfg, dict):
         raise ValueError(f"{source}: invalid runtime profile entry")
     safe_name = rname if rname in _KNOWN_RUNTIME_NAMES else "<custom>"
@@ -97,12 +139,17 @@ def _validate_runtime_entry(rname, rcfg, *, source):
             raise ValueError(f"{ctx}: invalid timeout")
     model_val = None
     if "model" in rcfg:
-        model_val = _validate_model_value(rcfg["model"], context=f"{ctx}.model")
+        model_val = _validate_model_value(
+            rcfg["model"], context=f"{ctx}.model", forbidden_aliases=forbidden_aliases
+        )
         rcfg["model"] = model_val
     for effort_key in ("effort", "reasoning_effort"):
         if effort_key in rcfg and rcfg[effort_key] is not None:
             rcfg[effort_key] = _validate_effort_for_model(
-                model_val, rcfg[effort_key], context=f"{ctx}.{effort_key}"
+                model_val,
+                rcfg[effort_key],
+                context=f"{ctx}.{effort_key}",
+                model_effort_caps=model_effort_caps,
             )
 
 
@@ -113,11 +160,19 @@ def validate_runtime_profiles(data, *, source="runtime_profiles.json"):
         order = data["qa_fallback_order"]
         if not isinstance(order, list) or not all(isinstance(item, str) and item.strip() for item in order):
             raise ValueError(f"{source}: qa_fallback_order must be a list of non-empty strings")
+    forbidden_aliases = _normalize_forbidden_aliases(data.get("forbidden_opaque_aliases"), source=source)
+    model_effort_caps = _normalize_model_effort_caps(data.get("model_effort_caps"), source=source)
     runtimes = data.get("runtimes")
     if not isinstance(runtimes, dict) or not runtimes:
         raise ValueError(f"{source}: runtime_profiles must define a non-empty runtimes mapping")
     for rname, rcfg in runtimes.items():
-        _validate_runtime_entry(rname, rcfg, source=source)
+        _validate_runtime_entry(
+            rname,
+            rcfg,
+            source=source,
+            forbidden_aliases=forbidden_aliases,
+            model_effort_caps=model_effort_caps,
+        )
     return data
 
 
@@ -174,6 +229,34 @@ def load_runtime_profiles(root=None, *, include_local=None):
                 if not isinstance(order, list) or not all(isinstance(item, str) and item.strip() for item in order):
                     raise ValueError(f"{local_rel}: qa_fallback_order must be a list of non-empty strings")
                 data["qa_fallback_order"] = list(order)
+            if "forbidden_opaque_aliases" in override:
+                local_aliases = list(_normalize_forbidden_aliases(override["forbidden_opaque_aliases"], source=local_rel))
+                if detect_layout(base_dir).mode == "core":
+                    base_aliases = list(_normalize_forbidden_aliases(data.get("forbidden_opaque_aliases"), source=profile_rel))
+                    merged_aliases = list(dict.fromkeys([*base_aliases, *local_aliases]))
+                    data["forbidden_opaque_aliases"] = merged_aliases
+                else:
+                    data["forbidden_opaque_aliases"] = local_aliases
+            if "model_effort_caps" in override:
+                local_caps = _normalize_model_effort_caps(override["model_effort_caps"], source=local_rel)
+                if detect_layout(base_dir).mode == "core":
+                    base_caps = _normalize_model_effort_caps(data.get("model_effort_caps"), source=profile_rel)
+                    merged_caps = {k: list(v) for k, v in base_caps.items()}
+                    for pat, allowed_efforts in local_caps.items():
+                        if pat in base_caps:
+                            narrowed = [e for e in allowed_efforts if e in base_caps[pat]]
+                            if not narrowed:
+                                raise ValueError(
+                                    f"{local_rel}: Core local override cannot empty model_effort_caps[{pat!r}]"
+                                )
+                            merged_caps[pat] = narrowed
+                        else:
+                            merged_caps[pat] = list(allowed_efforts)
+                    data["model_effort_caps"] = merged_caps
+                else:
+                    data["model_effort_caps"] = {k: list(v) for k, v in local_caps.items()}
+            effective_aliases = _normalize_forbidden_aliases(data.get("forbidden_opaque_aliases"), source=local_rel)
+            effective_caps = _normalize_model_effort_caps(data.get("model_effort_caps"), source=local_rel)
             if "runtimes" in override:
                 override_runtimes = override["runtimes"]
                 if not isinstance(override_runtimes, dict):
@@ -183,7 +266,13 @@ def load_runtime_profiles(root=None, *, include_local=None):
                         raise ValueError(f"{local_rel}: invalid local runtime profile override")
                     merged_cfg = dict(runtimes.get(rname, {}))
                     merged_cfg.update(rcfg)
-                    _validate_runtime_entry(rname, merged_cfg, source=local_rel)
+                    _validate_runtime_entry(
+                        rname,
+                        merged_cfg,
+                        source=local_rel,
+                        forbidden_aliases=effective_aliases,
+                        model_effort_caps=effective_caps,
+                    )
                     runtimes[rname] = merged_cfg
     data["runtimes"] = runtimes
     return validate_runtime_profiles(data, source=profile_rel)
@@ -417,6 +506,8 @@ class _RuntimeAdapter:
         self._raw_workspace = Path(os.path.normpath(str(workspace)))
         self.workspace = workspace.resolve(strict=True)
         profiles = load_runtime_profiles(profile_root or self.workspace)
+        forbidden_aliases = profiles.get("forbidden_opaque_aliases", ())
+        model_effort_caps = profiles.get("model_effort_caps", {})
         cfg = profiles.get("runtimes", {}).get(self.profile_key, {})
         default_exe = cfg.get("executable_nt" if _is_windows() else "executable_posix") or self.default_executable
         self.executable = os.fspath(executable) if executable is not None else default_exe
@@ -426,9 +517,18 @@ class _RuntimeAdapter:
         if type(resolved_timeout) not in (int, float) or not 0 < resolved_timeout <= 600:
             raise ValueError("runtime timeout must be greater than 0 and at most 600 seconds")
         self.timeout = resolved_timeout
-        self.model = _validate_model_value(cfg.get("model") if model is None else model, context=self.profile_key or "adapter")
+        self.model = _validate_model_value(
+            cfg.get("model") if model is None else model,
+            context=self.profile_key or "adapter",
+            forbidden_aliases=forbidden_aliases,
+        )
         raw_effort = effort if effort is not None else cfg.get("effort") or cfg.get("reasoning_effort") or self.default_effort
-        self.effort = _validate_effort_for_model(self.model, raw_effort, context=self.profile_key or "adapter")
+        self.effort = _validate_effort_for_model(
+            self.model,
+            raw_effort,
+            context=self.profile_key or "adapter",
+            model_effort_caps=model_effort_caps,
+        )
 
     def _is_path_inside_workspace(self, candidate):
         norm = Path(os.path.normpath(str(candidate)))

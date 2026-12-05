@@ -2640,7 +2640,7 @@
       "reference_hashes": {},
       "route_enabled": true,
       "routing_evidence": null,
-      "sha256": "c919e8e3d9d09ef6f66f84ceafc49e90290cd141f5f103ac108bc67f77964cf4",
+      "sha256": "61ee86682e0d8284f88d42295318ba46b923b2c4a775e94c76ba5461dfadd940",
       "source": {
         "license": "AGPL-3.0",
         "type": "core",
@@ -2713,7 +2713,7 @@
       "reference_hashes": {},
       "route_enabled": true,
       "routing_evidence": null,
-      "sha256": "9d38deef45f335361f51a6ff5c8c5affc5aa0f1903396f7f36c68e9861c9c0d9",
+      "sha256": "b9039bf3de973fb368c96eb520fe6f76ba2897ffb87ecebe3dab49ef93642fee",
       "source": {
         "license": "AGPL-3.0",
         "type": "core",

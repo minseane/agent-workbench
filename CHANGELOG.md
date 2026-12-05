@@ -3,6 +3,16 @@
 All notable changes to **Agentic Project Workbench Unified (`APWU`)** (`agentic-project-workbench-unified`, Layer-2 package `agent-workbench`) are documented here.
 Releases follow SemVer and a 3-tier cadence (same-day hotfix, QA-gated feature batch, weekly maintenance polish).
 
+## [1.4.0] - 2026-12-05
+
+### Added
+- **Anti-Shallow Orchestration & Onboarding Hardening:** Added Step 0 Intent Triage + `research/00_onboarding_recon.md`, atomic `project ready --approve-gate2` readiness lock, 5-Axis Sizing & Re-Sizing (`/new -> W1 -> W2`), and unified 7-Intent turn output taxonomy in [docs/communication-protocol.md](docs/communication-protocol.md) and [docs/execution-rhythm.md](docs/execution-rhythm.md).
+- **Mandatory Plan Red-Team Gate (`project lock-plan`):** Added `_project/plan_lock.json` verification (`project validate --check-plan-lock` and `task add/transition --require-plan-lock`) plus `1-vs-2` planning wave discipline before build execution.
+- **Optional Big-3 Web-AI Context Bridge (`web_bridge.py`):** Added zero-network `pack-context` and `ingest-return` CLI commands behind Dual Fail-Closed Group `D` Data-Egress locks, `ZIP_STORED <= 20 MB` limits, bounded `extract_safe_zip()` decompression against spoofed headers, and `UNTRUSTED_EXTERNAL_RETURN` quarantine.
+- **5 Deep `PDP` Presets:** Upgraded `desktop-web-app` (`v1.0.0`) and `automation` (`v1.0.0`) to `DEEP` alongside updated `domain-workflow` (`v1.1.0`), `research` (`v1.1.0`), and `software-tool` (`v1.1.0`), with verified `nlm` (`0.16.10`) research recipes and tooling matrix.
+- **Config-Driven Neutral Runtime Policy & Human-First README Hygiene:** Moved operator-specific `forbidden_opaque_aliases` and `model_effort_caps` out of Python source into `config/runtime_profiles.json` (neutral `[]` / `{}` defaults shipped in Public Starter), enabled `xhigh` effort when configured, added OSS README hygiene checks (`L01`) plus automated code-to-doc sync tests across all 9 CLI commands and 5 `DEEP` presets, and updated EN/VI README showcase and User Guides.
+- **GitHub Publishing, Opt-In Update Check & Two-Way Exchange:** Added read-only `doctor --check-update` (`git_clone` vs `zip_extract` detection, safe redirect guard, `0` silent network calls), `pyproject.toml` `[project.urls]`, sibling-folder ZIP vs `git pull` upgrade workflows in `UPGRADE.md`, `docs/publishing/` (`INDEX.md`, `github-publishing-and-community.md`, `two-way-exchange-guide.vi.md`), refreshed `CONTRIBUTING.md`, `.github/ISSUE_TEMPLATE/`, and showcased APWU's 5-phase `PDL-5W` workflow cleanly in EN/VI READMEs.
+
 ## [1.3.1] - 2026-12-04
 
 ### Fixed & Polished (`W5` Post-Release Audit)

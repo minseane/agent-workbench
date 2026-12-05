@@ -1,51 +1,48 @@
 {
-  "schema_version": 1,
-  "forbidden_opaque_aliases": [
-    "flash_lite",
-    "flash",
-    "pro"
-  ],
-  "split_mode_policy": {
-    "split_mode_off": {
-      "subagent_model_default": "inherit",
-      "notes": "When Orchestrator split mode is OFF, subagents default to inherit."
-    },
-    "split_mode_on": {
-      "planner_tier": "Orchestrator (planning, complex adjudication, critical QA)",
-      "executor_tier": "Executor tier + deterministic Python scripts (bulk file/folder scanning, routine sweeps, mechanical edits)",
-      "avoid_inherit_for_bulk": true
-    }
-  },
+  "forbidden_opaque_aliases": [],
+  "model_effort_caps": {},
   "runtimes": {
     "antigravity": {
+      "effort": "high",
       "executable_nt": "agy.exe",
       "executable_posix": "agy",
       "model": null,
-      "effort": "high",
-      "timeout": 120,
-      "paid_external_cli": false
-    },
-    "codex": {
-      "executable_nt": "codex.cmd",
-      "executable_posix": "codex",
-      "model": null,
-      "reasoning_effort": "high",
-      "timeout": 120,
-      "paid_external_cli": true
+      "paid_external_cli": false,
+      "timeout": 120
     },
     "claude-code": {
       "executable_nt": "claude.cmd",
       "executable_posix": "claude",
       "model": null,
-      "timeout": 120,
-      "paid_external_cli": true
+      "paid_external_cli": true,
+      "timeout": 120
+    },
+    "codex": {
+      "executable_nt": "codex.cmd",
+      "executable_posix": "codex",
+      "model": null,
+      "paid_external_cli": true,
+      "reasoning_effort": "high",
+      "timeout": 120
     },
     "opencode": {
       "executable_nt": "opencode.cmd",
       "executable_posix": "opencode",
       "model": null,
-      "timeout": 120,
-      "paid_external_cli": false
+      "paid_external_cli": false,
+      "timeout": 120
+    }
+  },
+  "schema_version": 1,
+  "split_mode_policy": {
+    "split_mode_off": {
+      "notes": "When Orchestrator split mode is OFF, subagents default to inherit.",
+      "subagent_model_default": "inherit"
+    },
+    "split_mode_on": {
+      "avoid_inherit_for_bulk": true,
+      "executor_tier": "Executor tier + deterministic Python scripts (bulk file/folder scanning, routine sweeps, mechanical edits)",
+      "planner_tier": "Orchestrator (planning, complex adjudication, critical QA)"
     }
   }
 }

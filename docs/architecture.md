@@ -5,7 +5,7 @@ One-page guide to `agent-workbench` modules (`src/workbench_core/`), dependency 
 ## 1. Layered Module Map
 
 ```text
-cli.py / doctor.py  ->  workflow.py / orchestration.py / projects.py / ledger.py
+cli.py / doctor.py  ->  workflow.py / orchestration.py / projects.py / web_bridge.py / ledger.py
                     ->  router.py / loader.py / catalog.py / skills_sync.py
                     ->  host.py / runtimes.py / sync_capabilities.py / linter.py
                     ->  layout.py / paths.py / models.py / frontmatter.py
@@ -18,9 +18,9 @@ cli.py / doctor.py  ->  workflow.py / orchestration.py / projects.py / ledger.py
 | `catalog.py` & `loader.py` | Reproducible `skills_index.json` validation (`build_oss`, `validate_oss`) with pinned `reference_hashes` for linked text docs, license guard, hash-checked reads |
 | `skills_sync.py` | Stdlib-only downloader staging curated GitHub archives into git-ignored `skills/local_catalog/` (`STAGED_ONLY_NOT_AUTO_ROUTED`) |
 | `router.py` & `workflow.py` | Lexical + trigger skill selection bounded by `Job` read/write allowlists (`models.py`); `build_oss` keeps static `CORE`/`GENERAL` scopes |
-| `projects.py` & `orchestration.py` | Registry-backed branch creation under `workspaces/`, locked atomic state writes, hash-chained lifecycle & tasks |
-| `host.py`, `runtimes.py`, `sync_capabilities.py` | Live-overlaid host inventory (`cli`/`mcp`/`plugin` + endpoint `identity_hash`), OS-aware probing, QA runtime fallback |
-| `linter.py`, `doctor.py`, `cli.py` | Fast `L01–L08` checks (`--base-ref`, optional `private_leak_rules.json`), `doctor` diagnostics, unified `verify-core` gate |
+| `projects.py`, `web_bridge.py` & `orchestration.py` | Registry-backed branch creation (`workspaces/`, `research/00_onboarding_recon.md`), atomic `project ready`, Plan Red-Team Lock (`_project/plan_lock.json`), optional offline Big-3 Web-AI bridge (`pack-context` / `ingest-return` behind Dual Group `D` lock), and hash-chained lifecycle/tasks |
+| `host.py`, `runtimes.py`, `sync_capabilities.py` | Live-overlaid host inventory (`cli`/`mcp`/`plugin` + endpoint `identity_hash`), OS-aware probing, config-driven runtime policies (`runtime_profiles.json` neutral defaults + `.local.json`), and QA runtime fallback |
+| `linter.py`, `doctor.py`, `cli.py` | Fast `L01–L08` checks (`--base-ref`, optional `private_leak_rules.json`, OSS README hygiene & shared leak scanner), `doctor` diagnostics, unified `verify-core` gate |
 
 ## 2. Hard Invariants
 

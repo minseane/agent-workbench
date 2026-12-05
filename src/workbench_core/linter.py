@@ -20,8 +20,10 @@ _STUB_RE = re.compile(
     "\\bNotImplemented" + "Error\\b|\\bbreak" + "point\\s*\\(|\\bpdb\\.set_" + "trace\\s*\\(",
     re.MULTILINE,
 )
-_FORBIDDEN_ALIASES = frozenset({"\x66lash_lite", "\x66lash", "\x70ro"})
-_FORBIDDEN_ALIAS_RE = re.compile(r"\b(?:\x66lash_lite|\x66lash|\x70ro)\b")
+_OSS_README_TELEMETRY_RE = re.compile(
+    r"(?:\b(?:Cycle\s*0?\d+|Wave\s*\d+(?:\.\d+)?|R0\d+[_\s-]?V\d+|Q\d{2}|QA_RECEIPT|WORKBENCH_CORE_READ_FIRST)\b|"
+    r"(?<![A-Za-z0-9_])(?:06_QA|08_HANDOFF|00_GOVERNANCE)/)"
+)
 _IGNORED_SCAN_PARTS = frozenset({
     "__pycache__", ".git", ".venv", "venv", "node_modules",
     "workspaces", "local_catalog", "source_archives", "work", "data",
@@ -444,7 +446,7 @@ def _check_domain_leakage(root, layout=None, *, include_local=True):
             "AGENTS.md",
             "CLAUDE.md",
             "README.md",
-            "docs/*.md",
+            "docs/**/*.md",
             "src/**/*.py",
             "config/*.json",
             "templates/**/PROJECT.json",
@@ -653,17 +655,73 @@ def _strip_frontmatter(text):
     return text, True
 
 
+def _is_full_apwu_repo(root, layout=None):
+    layout = layout or detect_layout(root)
+    return (
+        (root / layout.presets_dir / "presets_manifest.json").is_file()
+        or (layout.mode == "oss" and (root / "wb.py").is_file())
+    )
+
+
+def _check_oss_readme_hygiene(root, layout=None):
+    """Pillar 10: guard OSS Human Showcase READMEs against stub collapse, missing links/sections, and internal telemetry."""
+    layout = layout or detect_layout(root)
+    if layout.mode != "oss":
+        return []
+    findings = []
+    full_repo = _is_full_apwu_repo(root, layout)
+    targets = (("README.md", True), ("docs/readme.vi.md", full_repo))
+    texts = {}
+    for rel, required in targets:
+        target = root / rel
+        if target.is_symlink() or is_junction(target):
+            findings.append(f"OSS_README_LINK_INVALID [{rel}]: symlink or junction rejected")
+            continue
+        if not target.is_file():
+            if required:
+                findings.append(f"OSS_README_MISSING: {rel}")
+            continue
+        text = target.read_text(encoding="utf-8-sig")
+        texts[rel] = text
+        telemetry = _OSS_README_TELEMETRY_RE.findall(text)
+        if telemetry:
+            findings.append(f"OSS_README_INTERNAL_TELEMETRY [{rel}]: {sorted(set(telemetry))[:3]}")
+        if full_repo:
+            lines = len(text.splitlines())
+            if lines < 140 or lines > 360:
+                findings.append(f"OSS_README_SUBSTANCE_RANGE [{rel}]: {lines} lines (expected 140..360)")
+
+    if full_repo:
+        en_text = texts.get("README.md")
+        vi_text = texts.get("docs/readme.vi.md")
+        if en_text is not None:
+            en_visible = re.sub(r"```[\s\S]*?```|<!--[\s\S]*?-->", "", en_text)
+            if not re.search(r"\]\((?:\./)?docs/readme\.vi\.md(?:#[^)\s]*)?\s*\)", en_visible):
+                findings.append("OSS_README_CROSS_LINK_MISSING [README.md]: missing link to docs/readme.vi.md")
+            en_headings = [h.casefold() for h in re.findall(r"(?m)^#{2,6}\s+(.+)$", en_visible)]
+            for key in ("why", "features", "quick start", "cli", "faq"):
+                pat = re.compile(r"(?<![A-Za-z])" + re.escape(key) + r"(?![A-Za-z])", re.IGNORECASE)
+                if not any(pat.search(heading) for heading in en_headings):
+                    findings.append(f"OSS_README_HEADING_MISSING [README.md]: missing '{key}' section")
+        if vi_text is not None:
+            vi_visible = re.sub(r"```[\s\S]*?```|<!--[\s\S]*?-->", "", vi_text)
+            if not re.search(r"\]\(\.\./README\.md(?:#[^)\s]*)?\s*\)", vi_visible):
+                findings.append("OSS_README_CROSS_LINK_MISSING [docs/readme.vi.md]: missing link to ../README.md")
+            vi_headings = [h.casefold() for h in re.findall(r"(?m)^#{2,6}\s+(.+)$", vi_visible)]
+            for group in (("vì sao",), ("tính năng",), ("chạy nhanh",), ("cli",), ("câu hỏi thường gặp", "faq")):
+                pats = [re.compile(r"(?<![A-Za-zÀ-ỹ])" + re.escape(tok) + r"(?![A-Za-zÀ-ỹ])", re.IGNORECASE) for tok in group]
+                if not any(any(p.search(heading) for p in pats) for heading in vi_headings):
+                    findings.append(f"OSS_README_HEADING_MISSING [docs/readme.vi.md]: missing '{group[0]}' section")
+    return findings
+
+
 def _check_onboarding_projections(root, layout=None):
     """Always-on Q19 guard: verify onboarding projection SHA-256 headers and Markdown body guardrails."""
     layout = layout or detect_layout(root)
     spec_rel = "docs/new-onboarding.md" if layout.mode == "oss" else "01_ARCHITECTURE/NEW_ONBOARDING.md"
     spec_path = root / spec_rel
     proj_paths = [(rel, root / rel) for rel in _ONBOARDING_PROJECTIONS]
-    is_full_apwu_repo = (
-        (root / layout.presets_dir / "presets_manifest.json").is_file()
-        or (layout.mode == "oss" and (root / "wb.py").is_file())
-    )
-    if not is_full_apwu_repo and not spec_path.exists() and not any(p.exists() or p.is_symlink() for _, p in proj_paths):
+    if not _is_full_apwu_repo(root, layout) and not spec_path.exists() and not any(p.exists() or p.is_symlink() for _, p in proj_paths):
         return []
     findings = []
     if spec_path.is_symlink() or is_junction(spec_path) or not spec_path.is_file():
@@ -688,18 +746,28 @@ def _check_onboarding_projections(root, layout=None):
     return findings
 
 
-def _check_forbidden_model_aliases_oss(root):
-    """Guard active OSS docs and config against opaque non-policy model aliases."""
+def _check_forbidden_model_aliases_oss(root, *, include_local=True):
+    """Guard active OSS docs and config against configured forbidden model aliases."""
+    try:
+        profiles = load_runtime_profiles(root, include_local=include_local)
+    except (OSError, ValueError, json.JSONDecodeError):
+        return []
+    raw_aliases = profiles.get("forbidden_opaque_aliases") or []
+    aliases = sorted({a.strip() for a in raw_aliases if isinstance(a, str) and a.strip()})
+    if not aliases:
+        return []
+    alias_set = {a.casefold() for a in aliases}
+    alias_re = re.compile(r"\b(?:" + "|".join(re.escape(a) for a in aliases) + r")\b", re.IGNORECASE)
     findings = []
     patterns = (
         "AGENTS.md",
         "CLAUDE.md",
-        "docs/*.md",
+        "docs/**/*.md",
         "skills/core/**/*.md",
     )
     for path in _iter_core_scan_files(root, patterns):
         text = path.read_text(encoding="utf-8-sig")
-        hits = [m.group(0) for m in _FORBIDDEN_ALIAS_RE.finditer(text) if m.group(0) in _FORBIDDEN_ALIASES]
+        hits = [m.group(0) for m in alias_re.finditer(text) if m.group(0).casefold() in alias_set]
         if hits:
             rel = path.relative_to(root).as_posix()
             findings.append(f"{rel}: forbidden model alias {sorted(set(hits))}")
@@ -729,6 +797,73 @@ def _has_secret_leak(text):
     return False
 
 
+def scan_text_for_leaks(
+    text,
+    *,
+    root=None,
+    layout=None,
+    include_local=True,
+    check_secrets=True,
+    check_home=True,
+    check_private=False,
+    check_domain=False,
+    is_json=False,
+    oss_private_re=None,
+    domain_re=None,
+    strict_rules=False,
+):
+    """Shared deterministic secret/home-path/private-term leak scanner reused by L08 and web_bridge."""
+    if ((check_private and oss_private_re is None) or (check_domain and domain_re is None)) and root is not None:
+        loader_fn = _load_leak_rules if strict_rules else _safe_load_leak_rules
+        loaded_domain, loaded_private, _ = loader_fn(root, layout, include_local=include_local)
+        if domain_re is None:
+            domain_re = loaded_domain
+        if oss_private_re is None:
+            oss_private_re = loaded_private
+
+    parsed = None
+    if is_json:
+        try:
+            parsed = json.loads(text)
+        except json.JSONDecodeError:
+            parsed = None
+
+    findings = []
+    if check_secrets:
+        secret_hit = _has_secret_leak(text)
+        if not secret_hit and parsed is not None:
+            for key, val in _iter_json_items(parsed):
+                if _has_secret_leak(val) or (
+                    key
+                    and _SECRET_KEY_NAME_RE.match(key)
+                    and _JSON_SECRET_VAL_RE.match(val)
+                    and not _MASKED_SECRET_PLACEHOLDER_RE.fullmatch(val)
+                ):
+                    secret_hit = True
+                    break
+        if secret_hit:
+            findings.append("SECRET_PATTERN: secret/token-like pattern detected")
+
+    leak_hits = []
+    if check_home:
+        leak_hits.extend(_real_home_path_hits(text))
+    if check_private and oss_private_re is not None:
+        leak_hits.extend(oss_private_re.findall(text))
+    if check_domain and domain_re is not None:
+        leak_hits.extend(domain_re.findall(text))
+    if parsed is not None and (check_home or (check_private and oss_private_re is not None) or (check_domain and domain_re is not None)):
+        for _, val in _iter_json_items(parsed):
+            if check_home:
+                leak_hits.extend(_real_home_path_hits(val))
+            if check_private and oss_private_re is not None:
+                leak_hits.extend(oss_private_re.findall(val))
+            if check_domain and domain_re is not None:
+                leak_hits.extend(domain_re.findall(val))
+    if leak_hits:
+        findings.append(f"LEAK_MATCH: {sorted(set(leak_hits))[:3]}")
+    return findings
+
+
 def _check_secret_pii_and_portability(root, layout=None, *, include_local=True):
     """L08: guard active code/config/templates/docs against secrets, home paths, and case collisions."""
     layout = layout or detect_layout(root)
@@ -744,7 +879,7 @@ def _check_secret_pii_and_portability(root, layout=None, *, include_local=True):
             "UPGRADE.md",
             "pyproject.toml",
             "wb.py",
-            "docs/*.md",
+            "docs/**/*.md",
             "src/**/*.py",
             "config/*.json",
             "templates/**/PROJECT.json",
@@ -753,11 +888,9 @@ def _check_secret_pii_and_portability(root, layout=None, *, include_local=True):
             ".github/**/*",
         )
         home_patterns = secret_patterns
-        exclude = ("linter.py",)
     else:
         secret_patterns = _L08_SECRET_PATTERNS
         home_patterns = _L08_HOME_PATH_PATTERNS
-        exclude = ("linter.py",)
 
     findings = []
     for path in _iter_core_scan_files(root, secret_patterns, exclude_rels=_LINTER_REL_PATHS):
@@ -765,20 +898,15 @@ def _check_secret_pii_and_portability(root, layout=None, *, include_local=True):
             continue
         text = path.read_text(encoding="utf-8-sig")
         rel = path.relative_to(root).as_posix()
-        secret_hit = _has_secret_leak(text)
-        if not secret_hit and path.suffix.lower() == ".json":
-            try:
-                parsed = json.loads(text)
-            except json.JSONDecodeError:
-                parsed = None
-            if parsed is not None:
-                for key, val in _iter_json_items(parsed):
-                    if _has_secret_leak(val) or (
-                        key and _SECRET_KEY_NAME_RE.match(key) and _JSON_SECRET_VAL_RE.match(val)
-                    ):
-                        secret_hit = True
-                        break
-        if secret_hit:
+        sec_hits = scan_text_for_leaks(
+            text,
+            check_secrets=True,
+            check_home=False,
+            check_private=False,
+            check_domain=False,
+            is_json=(path.suffix.lower() == ".json"),
+        )
+        if sec_hits:
             findings.append(f"SECRET_PATTERN [{rel}]: secret/token-like pattern detected")
 
     _, oss_private_re, _ = _safe_load_leak_rules(root, layout, include_local=include_local)
@@ -787,26 +915,23 @@ def _check_secret_pii_and_portability(root, layout=None, *, include_local=True):
             continue
         text = path.read_text(encoding="utf-8-sig")
         rel = path.relative_to(root).as_posix()
-        matches = _real_home_path_hits(text)
         check_private = (
             layout.mode == "oss"
             and oss_private_re is not None
             and path.name not in {"private_leak_rules.json", "private_leak_rules.local.json"}
         )
-        if check_private:
-            matches.extend(oss_private_re.findall(text))
-        if not matches and path.suffix.lower() == ".json":
-            try:
-                parsed = json.loads(text)
-            except json.JSONDecodeError:
-                parsed = None
-            if parsed is not None:
-                for _, val in _iter_json_items(parsed):
-                    matches.extend(_real_home_path_hits(val))
-                    if check_private:
-                        matches.extend(oss_private_re.findall(val))
-        if matches:
-            findings.append(f"HOME_PATH_LEAK [{rel}]: {sorted(set(matches))[:3]}")
+        home_hits = scan_text_for_leaks(
+            text,
+            check_secrets=False,
+            check_home=True,
+            check_private=check_private,
+            check_domain=False,
+            is_json=(path.suffix.lower() == ".json"),
+            oss_private_re=oss_private_re,
+        )
+        if home_hits:
+            detail = home_hits[0].removeprefix("LEAK_MATCH: ")
+            findings.append(f"HOME_PATH_LEAK [{rel}]: {detail}")
 
     if (root / ".git").exists():
         try:
@@ -879,13 +1004,17 @@ def lint(root, *, check_bridges=False, check_diff=False, allow_locked_job=False,
             errors.extend(f"[{check_id}] {item}" for item in issues)
 
     include_local = not portable
-    record("L01_INSTRUCTION_BUDGET", _check_instruction_budget(root_path, layout))
+    l01_issues = _check_instruction_budget(root_path, layout) + _check_oss_readme_hygiene(root_path, layout)
+    record("L01_INSTRUCTION_BUDGET", l01_issues)
     record("L02_ZERO_STUBS", _check_zero_stubs(root_path, layout))
     record("L03_REGISTRY_INVARIANTS", _check_registry_invariants(root_path, layout, portable=portable))
     record("L04_NO_CORE_DUPLICATION_IN_BRANCHES", _check_no_core_duplication(root_path, layout, include_local=include_local))
     record("L05_NO_DOMAIN_LEAKAGE_IN_CORE", _check_domain_leakage(root_path, layout, include_local=include_local))
     if layout.mode == "oss":
-        l06_issues = _check_forbidden_model_aliases_oss(root_path) + _check_onboarding_projections(root_path, layout)
+        l06_issues = (
+            _check_forbidden_model_aliases_oss(root_path, include_local=include_local)
+            + _check_onboarding_projections(root_path, layout)
+        )
         record("L06_FORBIDDEN_MODEL_ALIASES", l06_issues)
     else:
         proj_issues = _check_onboarding_projections(root_path, layout)

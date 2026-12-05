@@ -1,4 +1,5 @@
 """Read-only, zero-token diagnostics and unified fail-fast ACI verification gate."""
+import json
 import os
 from pathlib import Path
 import platform
@@ -7,18 +8,203 @@ import shutil
 import subprocess
 import sys
 import time
+import tomllib
+import urllib.error
+import urllib.parse
+import urllib.request
 
 from . import catalog
 from .host import inventory, resolve_host
 from .layout import detect_layout
 from .linter import lint
-from .paths import resolve_library_root
+from .paths import is_junction, resolve_library_root, strict_json_loads
 from .runtimes import load_runtime_profiles, resolve_qa_runtime
 
 _UNITTEST_SUMMARY_RE = re.compile(r"Ran\s+(\d+)\s+tests?\s+in\s+([0-9.]+s)")
+_SEMVER_RE = re.compile(r"^\s*v?(\d+)\.(\d+)\.(\d+)\s*$")
+_GITHUB_REPO_URL_RE = re.compile(r"^https://github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+?)(?:\.git)?/?$")
+_MAX_PYPROJECT_BYTES = 65536
+_MAX_RELEASE_JSON_BYTES = 65536
+_ALLOWED_GITHUB_API_HOSTS = frozenset({"api.github.com", "github.com"})
 
 
-def run_doctor(root, *, which_fn=None, os_name=None, portable=None):
+class _SafeGitHubApiRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        target = urllib.parse.urljoin(req.full_url, newurl)
+        parsed = urllib.parse.urlparse(target)
+        host = (parsed.hostname or "").casefold()
+        if parsed.scheme != "https" or parsed.username or parsed.password or host not in _ALLOWED_GITHUB_API_HOSTS:
+            raise ValueError(f"disallowed GitHub update redirect target: {parsed.scheme}://{host}")
+        return super().redirect_request(req, fp, code, msg, headers, target)
+
+
+def _parse_semver(raw):
+    if not isinstance(raw, str):
+        return None
+    match = _SEMVER_RE.fullmatch(raw)
+    return tuple(int(match.group(idx)) for idx in (1, 2, 3)) if match else None
+
+
+def _read_local_version_and_repo(root_path):
+    pyproject_path = root_path / "pyproject.toml"
+    if pyproject_path.is_symlink() or is_junction(pyproject_path) or not pyproject_path.is_file():
+        return None, None
+    try:
+        with pyproject_path.open("rb") as stream:
+            raw_bytes = stream.read(_MAX_PYPROJECT_BYTES + 1)
+        if len(raw_bytes) > _MAX_PYPROJECT_BYTES:
+            return None, None
+        data = tomllib.loads(raw_bytes.decode("utf-8-sig"))
+    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError):
+        return None, None
+    proj = data.get("project") if isinstance(data, dict) else None
+    if not isinstance(proj, dict):
+        return None, None
+    version = proj.get("version") if isinstance(proj.get("version"), str) else None
+    urls = proj.get("urls") if isinstance(proj.get("urls"), dict) else {}
+    repo_slug = None
+    for key in ("Repository", "repository", "Homepage", "homepage"):
+        val = urls.get(key)
+        if isinstance(val, str):
+            m = _GITHUB_REPO_URL_RE.fullmatch(val.strip())
+            if m:
+                repo_slug = m.group(1)
+                break
+    return version, repo_slug
+
+
+def _safe_upgrade_steps(install_mode, layout):
+    cli_entry = "wb.py" if layout.mode == "oss" else "-m workbench_core"
+    if install_mode == "git_clone":
+        return [
+            "git checkout main && git pull --ff-only origin main",
+            f"python -B {cli_entry} --json doctor",
+            f"python -B {cli_entry} --json verify-core --portable",
+            "Review any pinned _project/pdp.json diff against presets/presets_manifest.json (2-Way Update Preview)",
+        ]
+    return [
+        "Download the new release ZIP + .sha256 checksum and verify hash integrity before extracting",
+        "Extract the new release archive into a NEW sibling directory (never overwrite your active folder in place)",
+        (
+            f"Copy ONLY your isolated {layout.projects_dir}/, {layout.config_dir}/*.local.json, "
+            f"optional {layout.config_dir}/private_leak_rules.json, and optional {layout.local_catalog_dir}/ "
+            "(merge tracked registry entries only if you used --track-registry)"
+        ),
+        f"Run `python -B {cli_entry} --json doctor` and `python -B {cli_entry} --json verify-core --portable`, then preview _project/pdp.json diffs",
+    ]
+
+
+def check_upstream_update(root_path, *, fetch_fn=None, timeout=5):
+    """Opt-in read-only check for newer upstream GitHub releases without ever mutating local files."""
+    layout = detect_layout(root_path)
+    install_mode = "git_clone" if (root_path / ".git").exists() else "zip_extract"
+    steps = _safe_upgrade_steps(install_mode, layout)
+    current_version, repo_slug = _read_local_version_and_repo(root_path)
+    if not current_version or not repo_slug:
+        return {
+            "status": "NOT_CONFIGURED",
+            "current_version": current_version,
+            "latest_version": None,
+            "update_available": False,
+            "auto_applied": False,
+            "install_mode": install_mode,
+            "release_url": None,
+            "safe_upgrade_steps": steps,
+        }
+
+    api_url = f"https://api.github.com/repos/{repo_slug}/releases/latest"
+    try:
+        if fetch_fn is not None:
+            payload_obj = fetch_fn(api_url, timeout=timeout)
+            if isinstance(payload_obj, (bytes, bytearray)):
+                if len(payload_obj) > _MAX_RELEASE_JSON_BYTES:
+                    raise ValueError("release metadata exceeds byte cap")
+                payload = strict_json_loads(bytes(payload_obj).decode("utf-8-sig"))
+            elif isinstance(payload_obj, str):
+                if len(payload_obj.encode("utf-8")) > _MAX_RELEASE_JSON_BYTES:
+                    raise ValueError("release metadata exceeds byte cap")
+                payload = strict_json_loads(payload_obj)
+            elif isinstance(payload_obj, dict):
+                payload = payload_obj
+            else:
+                raise ValueError("invalid fetch_fn response type")
+        else:
+            req = urllib.request.Request(
+                api_url,
+                headers={
+                    "Accept": "application/vnd.github+json",
+                    "User-Agent": "apwu-doctor",
+                },
+            )
+            opener = urllib.request.build_opener(_SafeGitHubApiRedirectHandler)
+            with opener.open(req, timeout=timeout) as resp:
+                raw_bytes = resp.read(_MAX_RELEASE_JSON_BYTES + 1)
+            if len(raw_bytes) > _MAX_RELEASE_JSON_BYTES:
+                raise ValueError("release metadata exceeds byte cap")
+            payload = strict_json_loads(raw_bytes.decode("utf-8-sig"))
+    except urllib.error.HTTPError as exc:
+        status = "NO_RELEASE_PUBLISHED" if exc.code == 404 else "OFFLINE_OR_UNREACHABLE"
+        return {
+            "status": status,
+            "current_version": current_version,
+            "latest_version": None,
+            "update_available": False,
+            "auto_applied": False,
+            "install_mode": install_mode,
+            "release_url": f"https://github.com/{repo_slug}/releases",
+            "detail": f"HTTP {exc.code}",
+            "safe_upgrade_steps": steps,
+        }
+    except (OSError, urllib.error.URLError, TimeoutError, ValueError, json.JSONDecodeError) as exc:
+        return {
+            "status": "OFFLINE_OR_UNREACHABLE",
+            "current_version": current_version,
+            "latest_version": None,
+            "update_available": False,
+            "auto_applied": False,
+            "install_mode": install_mode,
+            "release_url": f"https://github.com/{repo_slug}/releases",
+            "detail": str(exc)[:160],
+            "safe_upgrade_steps": steps,
+        }
+
+    tag_name = payload.get("tag_name") if isinstance(payload, dict) else None
+    latest_tuple = _parse_semver(tag_name)
+    current_tuple = _parse_semver(current_version)
+    latest_clean = ".".join(str(x) for x in latest_tuple) if latest_tuple else None
+    raw_html = payload.get("html_url") if isinstance(payload, dict) else None
+    safe_html = (
+        raw_html.strip()
+        if isinstance(raw_html, str) and raw_html.strip().startswith(f"https://github.com/{repo_slug}/")
+        else f"https://github.com/{repo_slug}/releases"
+    )
+    if latest_tuple is None or current_tuple is None:
+        return {
+            "status": "OFFLINE_OR_UNREACHABLE",
+            "current_version": current_version,
+            "latest_version": tag_name if isinstance(tag_name, str) else None,
+            "update_available": False,
+            "auto_applied": False,
+            "install_mode": install_mode,
+            "release_url": safe_html,
+            "detail": "unrecognized release semver",
+            "safe_upgrade_steps": steps,
+        }
+
+    has_update = latest_tuple > current_tuple
+    return {
+        "status": "UPDATE_AVAILABLE" if has_update else "UP_TO_DATE",
+        "current_version": current_version,
+        "latest_version": latest_clean,
+        "update_available": has_update,
+        "auto_applied": False,
+        "install_mode": install_mode,
+        "release_url": safe_html,
+        "safe_upgrade_steps": steps,
+    }
+
+
+def run_doctor(root, *, which_fn=None, os_name=None, portable=None, check_update=False, update_fetch_fn=None):
     """Report OS, catalog mode, local overrides, ADE CLIs, lint status, and QA fallback chain."""
     if portable is None:
         portable = os.environ.get("WORKBENCH_PORTABLE_CI") == "1"
@@ -75,7 +261,7 @@ def run_doctor(root, *, which_fn=None, os_name=None, portable=None):
             f"repository path length ({len(str(root_path))}) exceeds 120 chars on Windows; "
             "clone closer to drive root to avoid MAX_PATH (260) issues"
         )
-    return {
+    report = {
         "status": lint_report["status"],
         "layout": layout.mode,
         "detected_host": detected_host,
@@ -96,6 +282,9 @@ def run_doctor(root, *, which_fn=None, os_name=None, portable=None):
         "ade_clis": ade_clis,
         "qa_fallback": qa_fallback,
     }
+    if check_update:
+        report["update_check"] = check_upstream_update(root_path, fetch_fn=update_fetch_fn)
+    return report
 
 
 def _default_test_runner(root_path, *, portable=False):

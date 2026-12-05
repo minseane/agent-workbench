@@ -162,6 +162,144 @@ def _default_urlopen(url, timeout=30):
     return opener.open(url, timeout=timeout)
 
 
+_ZIP_MAGIC_PREFIXES = (b"PK\x03\x04", b"PK\x05\x06", b"PK\x07\x08")
+_ALLOWED_ZIP_COMPRESS_TYPES = frozenset({zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED})
+
+
+def _contains_zip_payload(data):
+    """Detect ZIP archive payloads both at offset 0 and with prepended non-ZIP bytes."""
+    if data[:4] in _ZIP_MAGIC_PREFIXES:
+        return True
+    if any(sig in data for sig in _ZIP_MAGIC_PREFIXES):
+        try:
+            if zipfile.is_zipfile(io.BytesIO(data)):
+                return True
+        except OSError:
+            pass
+    return False
+
+
+def read_zip_member_bounded(archive, info, *, remaining_total_bytes, max_member_bytes=None, chunk_size=65536):
+    """Stream-read a ZipInfo member while counting actual decompressed bytes to stop spoofed zip-bombs."""
+    if info.flag_bits & 0x1:
+        raise ValueError(f"encrypted zip entry rejected: {info.filename}")
+    if info.compress_type not in _ALLOWED_ZIP_COMPRESS_TYPES:
+        raise ValueError(f"unsupported zip compression method {info.compress_type}: {info.filename}")
+    if info.file_size < 0:
+        raise ValueError(f"invalid zip entry size: {info.filename}")
+    member_cap = remaining_total_bytes if max_member_bytes is None else min(remaining_total_bytes, max_member_bytes)
+    if info.file_size > member_cap:
+        raise ValueError("extracted archive size exceeds limit")
+    chunks = []
+    total_read = 0
+    with archive.open(info, "r") as member:
+        while True:
+            chunk = member.read(chunk_size)
+            if not chunk:
+                break
+            total_read += len(chunk)
+            if total_read > member_cap:
+                raise ValueError("extracted archive size exceeds limit")
+            chunks.append(chunk)
+    if total_read != info.file_size:
+        raise ValueError(f"zip entry size mismatch (header={info.file_size}, actual={total_read}): {info.filename}")
+    return b"".join(chunks)
+
+
+def extract_safe_zip(
+    zip_bytes,
+    *,
+    max_files,
+    max_total_bytes,
+    max_member_bytes=None,
+    max_depth=_MAX_PATH_DEPTH,
+    strip_common_root=False,
+    flat_only=False,
+    reject_nested_zip=False,
+    allowed_filenames_fn=None,
+    reserved_names=(),
+):
+    """Validate and unpack ZIP bytes into memory with pre-norm checks and actual-byte streaming limits."""
+    files = {}
+    file_hashes = {}
+    seen_casefolded = set()
+    extracted_bytes = 0
+    reserved_folded = {name.casefold() for name in reserved_names}
+    try:
+        archive_cm = zipfile.ZipFile(io.BytesIO(zip_bytes))
+    except zipfile.BadZipFile as exc:
+        raise ValueError(f"invalid zip archive: {exc}") from exc
+    try:
+        with archive_cm as archive:
+            raw_infos = archive.infolist()
+            raw_entry_cap = max(max_files * 8, max_files + 256)
+            if len(raw_infos) > raw_entry_cap:
+                raise ValueError(f"archive total entry count ({len(raw_infos)}) exceeds {raw_entry_cap} cap")
+            if flat_only:
+                for info in raw_infos:
+                    orig_name = getattr(info, "orig_filename", info.filename)
+                    if info.is_dir() or info.filename.endswith(("/", "\\")) or orig_name.endswith(("/", "\\")):
+                        raise ValueError(f"directory entry rejected in flat archive: {info.filename}")
+            infos = [info for info in raw_infos if not info.is_dir()]
+            if len(infos) > max_files:
+                raise ValueError(f"archive file count exceeds {max_files} limit")
+            if not infos:
+                raise ValueError("archive contains no extractable files")
+            prefix = _strip_common_root([info.filename.replace("\\", "/") for info in infos]) if strip_common_root else None
+            for info in infos:
+                if info.flag_bits & 0x1:
+                    raise ValueError(f"encrypted zip entry rejected: {info.filename}")
+                mode = (info.external_attr >> 16) & 0o170000
+                if stat.S_ISLNK(mode):
+                    raise ValueError(f"symlink entry rejected in zip archive: {info.filename}")
+                raw_orig = getattr(info, "orig_filename", info.filename)
+                if "\0" in raw_orig or "\0" in info.filename:
+                    raise ValueError("NUL byte rejected in zip entry name")
+                if flat_only and ("/" in raw_orig or "\\" in raw_orig):
+                    raise ValueError(f"nested path rejected in flat archive: {raw_orig}")
+                if not strip_common_root and (raw_orig.startswith(("/", "\\")) or ":" in raw_orig):
+                    raise ValueError(f"unsafe archive entry path: {raw_orig}")
+                raw_parts = raw_orig.replace("\\", "/").split("/")
+                if any(part == ".." for part in raw_parts):
+                    raise ValueError(f"unsafe relative path in archive: {raw_orig}")
+                raw_name = raw_orig.replace("\\", "/").lstrip("/")
+                if prefix and raw_name.startswith(prefix + "/"):
+                    raw_name = raw_name[len(prefix) + 1:]
+                if not raw_name:
+                    continue
+                rel = relative(raw_name)
+                if len(rel.parts) > max_depth:
+                    raise ValueError(f"archive entry exceeds max path depth: {rel.as_posix()}")
+                rel_posix = rel.as_posix()
+                folded = rel_posix.casefold()
+                if folded in reserved_folded:
+                    raise ValueError(f"archive contains reserved {rel_posix} entry")
+                if allowed_filenames_fn is not None and not allowed_filenames_fn(rel_posix):
+                    raise ValueError(f"disallowed archive member filename: {rel_posix}")
+                if reject_nested_zip and folded.endswith(".zip"):
+                    raise ValueError(f"nested zip archive rejected: {rel_posix}")
+                if folded in seen_casefolded:
+                    raise ValueError(f"archive contains duplicate or case-colliding path: {rel_posix}")
+                seen_casefolded.add(folded)
+                remaining = max_total_bytes - extracted_bytes
+                data = read_zip_member_bounded(
+                    archive,
+                    info,
+                    remaining_total_bytes=remaining,
+                    max_member_bytes=max_member_bytes,
+                )
+                if reject_nested_zip and _contains_zip_payload(data):
+                    raise ValueError(f"nested zip payload rejected: {rel_posix}")
+                extracted_bytes += len(data)
+                files[rel_posix] = data
+                file_hashes[rel_posix] = hashlib.sha256(data).hexdigest()
+    except zipfile.BadZipFile as exc:
+        raise ValueError(f"invalid zip archive: {exc}") from exc
+    if not files:
+        raise ValueError("archive contains no extractable files")
+    return files, file_hashes, extracted_bytes
+
+
 def sync_curated_source(root, source_id, *, dry_run=False, urlopen_fn=None):
     """Download and atomically replace local_catalog/<source_id>/ with lock & rollback safety."""
     root_path = Path(root).resolve(strict=True)
@@ -217,47 +355,20 @@ def sync_curated_source(root, source_id, *, dry_run=False, urlopen_fn=None):
 
         staging_dir = _make_inherited_temp_dir(base_catalog, f".sync-{source_id}-")
         file_hashes = {}
-        seen_casefolded = set()
-        extracted_bytes = 0
         moved_backup = False
         try:
-            with zipfile.ZipFile(io.BytesIO(payload)) as archive:
-                infos = [info for info in archive.infolist() if not info.is_dir()]
-                if len(infos) > _MAX_ARCHIVE_FILES:
-                    raise ValueError(f"archive file count exceeds {_MAX_ARCHIVE_FILES} limit")
-                if not infos:
-                    raise ValueError("archive contains no extractable files")
-                prefix = _strip_common_root([info.filename.replace("\\", "/") for info in infos])
-                for info in infos:
-                    mode = (info.external_attr >> 16) & 0o170000
-                    if stat.S_ISLNK(mode):
-                        raise ValueError(f"symlink entry rejected in zip archive: {info.filename}")
-                    raw_name = info.filename.replace("\\", "/").lstrip("/")
-                    if prefix and raw_name.startswith(prefix + "/"):
-                        raw_name = raw_name[len(prefix) + 1:]
-                    if not raw_name:
-                        continue
-                    rel = relative(raw_name)
-                    if len(rel.parts) > _MAX_PATH_DEPTH:
-                        raise ValueError(f"archive entry exceeds max path depth: {rel.as_posix()}")
-                    rel_posix = rel.as_posix()
-                    folded = rel_posix.casefold()
-                    if folded == "local_sync_manifest.json":
-                        raise ValueError("archive contains reserved LOCAL_SYNC_MANIFEST.json entry")
-                    if folded in seen_casefolded:
-                        raise ValueError(f"archive contains duplicate or case-colliding path: {rel_posix}")
-                    seen_casefolded.add(folded)
-                    extracted_bytes += info.file_size
-                    if extracted_bytes > _MAX_EXTRACTED_BYTES:
-                        raise ValueError("extracted archive size exceeds limit")
-                    data = archive.read(info)
-                    dest = staging_dir.joinpath(*rel.parts)
-                    dest.parent.mkdir(parents=True, exist_ok=True)
-                    dest.write_bytes(data)
-                    file_hashes[rel_posix] = hashlib.sha256(data).hexdigest()
-
-            if not file_hashes:
-                raise ValueError("archive contains no extractable files")
+            files, file_hashes, _ = extract_safe_zip(
+                payload,
+                max_files=_MAX_ARCHIVE_FILES,
+                max_total_bytes=_MAX_EXTRACTED_BYTES,
+                max_depth=_MAX_PATH_DEPTH,
+                strip_common_root=True,
+                reserved_names=("local_sync_manifest.json",),
+            )
+            for rel_posix, data in files.items():
+                dest = staging_dir.joinpath(*relative(rel_posix).parts)
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_bytes(data)
 
             manifest = {
                 "schema_version": 1,

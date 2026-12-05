@@ -13,6 +13,7 @@ from datetime import date, datetime, timezone
 from .layout import detect_layout
 from .ledger import SENSITIVE, _lock
 from .paths import (
+    HEX,
     JSON_MISSING,
     _known_temporary_alias,
     _safe_link_count,
@@ -233,6 +234,8 @@ def _expected_write_locks(rel, *, new, root=None):
         return expected
     if tail == "tasks/WORK.json" or tail.startswith("state/integrations/"):
         return {f"{branch}/state/.work.lock"}
+    if tail == "_project/plan_lock.json":
+        return {f"{branch}/state/.plan-lock.lock"}
     if tail.startswith("state/checkpoints/"):
         components = tail.split("/")
         if len(components) >= 4:
@@ -412,6 +415,58 @@ def _load_pdp_pin(root, layout, pdp_id, expected_project_type, *, authorize_read
     }
 
 
+VALID_CRITIC_PROVENANCES = frozenset({
+    "CROSS_MODEL",
+    "FRESH_CONTEXT_SAME_HOST",
+    "MANUAL_FRESH_CONTEXT_REQUIRED",
+})
+
+
+def _initial_onboarding_recon_markdown(manifest: "ProjectManifest") -> str:
+    return (
+        f"# Onboarding Recon — {manifest.name}\n\n"
+        "## 1. Approved Scope (`A–D`) & Next Stage\n"
+        f"- **Project ID:** `{manifest.project_id}` (`{manifest.project_type}`)\n"
+        f"- **Objective:** {manifest.objective}\n"
+        f"- **Owner / Integrator:** `{manifest.owner}` / `{manifest.integrator}`\n"
+        "- **Data-Egress Grants:** `NONE_APPROVED_BY_DEFAULT` (explicit Group `D` consent required for cloud tools/Web-AI).\n\n"
+        "## 2. Verified Findings & Authoritative Baseline\n"
+        "- Initialized during Stage 2 bootstrap; record verified files, commits, and authoritative sources during Stage 2/W1.\n\n"
+        "## 3. Available Tooling Matrix (`DOCUMENTED_FIT | INSTALLED_LOCALLY | SMOKE_TESTED`)\n"
+        "- Record detected ADE host, subagents/CLIs, optional Big-3 Web-AI availability, `nlm`, and Non-ADE domain utilities.\n\n"
+        "## 4. Unresolved Facts, Assumptions & Unread Boundaries\n"
+        "- Track open factual intake questions (`OPEN`) and exact unread file/range boundaries.\n\n"
+        "## 5. Layer-2 Artifact Contract\n"
+        "- Map planned Layer-2 workspace artifacts (`path | purpose | owner | stage | surface | acceptance`).\n\n"
+        "## 6. Prioritized Probes, Cutoff Schedule & `W1` Handoff\n"
+        "- Record preliminary 5-Axis Size band, priority `Feasibility Probe` items, and `W1` starting handoff.\n"
+    )
+
+
+def _atomic_replace_bytes(target_path: Path, data: bytes):
+    tmp_path = target_path.with_name(target_path.name + ".tmp")
+    if tmp_path.exists() or tmp_path.is_symlink():
+        info = tmp_path.lstat()
+        if (not stat.S_ISREG(info.st_mode)
+                or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+            raise ValueError(f"unsafe temporary file: {tmp_path.name}")
+        tmp_path.unlink()
+    with tmp_path.open("xb") as stream:
+        try:
+            stream.write(data)
+            stream.flush()
+            os.fsync(stream.fileno())
+        except BaseException:
+            stream.close()
+            tmp_path.unlink(missing_ok=True)
+            raise
+    try:
+        os.replace(tmp_path, target_path)
+    except BaseException:
+        tmp_path.unlink(missing_ok=True)
+        raise
+
+
 def bootstrap_job_contract(layout, manifest: "ProjectManifest", job_rel: str, *, pdp_id=None):
     """Build the initial branch-scoped JOB contract created after Gate 1 approval."""
     branch_dir = f"{layout.projects_dir}/{manifest.project_id}"
@@ -421,6 +476,7 @@ def bootstrap_job_contract(layout, manifest: "ProjectManifest", job_rel: str, *,
         layout.branch_registry_path,
         layout.local_branch_registry_path,
         branch_dir,
+        f"{branch_dir}/research",
         layout.skills_dir,
         f"{layout.templates_dir}/{manifest.project_type}/PROJECT.json",
         f"{qa_branch_dir}/stage3",
@@ -437,6 +493,7 @@ def bootstrap_job_contract(layout, manifest: "ProjectManifest", job_rel: str, *,
         "allowed_reads": allowed_reads,
         "allowed_writes": [
             f"{branch_dir}/_project",
+            f"{branch_dir}/research",
             f"{branch_dir}/tasks",
             f"{branch_dir}/state",
             f"{qa_branch_dir}/stage3",
@@ -644,24 +701,11 @@ class ProjectFactory:
             "local_overlay_paths": normalized_overlays,
         }
 
-    def check_ready(self, project_id, contract, *, authorize_read=None, include_local=None):
-        """Verify Stage 3 READY contract: valid PDP pin, approved gate2_ready, and updated _project/state.md."""
-        pdp_result = self.check_pdp(project_id, authorize_read=authorize_read, include_local=include_local)
-        gate2 = contract.approval_gates.get("gate2_ready")
-        if gate2 != "APPROVED":
-            raise ValueError(
-                f"READY check failed: JOB approval_gates.gate2_ready is {gate2!r}, expected 'APPROVED'"
-            )
-        state_rel = f"{self.projects_dir}/{project_id}/_project/state.md"
-        if authorize_read is not None:
-            authorize_read(state_rel)
-        state_bytes, _ = stable_read(self.root, state_rel)
-        state_text = state_bytes.decode("utf-8-sig")
+    def _validate_ready_state_text(self, project_id, manifest, state_rel, state_text, *, authorize_read=None):
         if not state_text.strip():
             raise ValueError(f"READY check failed: {state_rel} is empty")
         if _TEMPLATE_TOKEN_RE.search(state_text) or "[[FILL:" in state_text:
             raise ValueError(f"READY check failed: {state_rel} contains unresolved template placeholders")
-        manifest = self.validate(project_id, include_local=include_local)
         boilerplate_lines = {_UNTOUCHED_STATE_STUB}
         tpl_rel = f"{self.templates_dir}/{manifest.project_type}/PROJECT.json"
         if authorize_read is not None:
@@ -712,11 +756,381 @@ class ProjectFactory:
             raise ValueError(
                 f"READY check failed: {state_rel} lacks substantive project state beyond template headers"
             )
+
+    def check_ready(self, project_id, contract, *, authorize_read=None, include_local=None):
+        """Verify Stage 3 READY contract: valid PDP pin, approved gate2_ready, and updated _project/state.md."""
+        pdp_result = self.check_pdp(project_id, authorize_read=authorize_read, include_local=include_local)
+        gate2 = contract.approval_gates.get("gate2_ready")
+        if gate2 != "APPROVED":
+            raise ValueError(
+                f"READY check failed: JOB approval_gates.gate2_ready is {gate2!r}, expected 'APPROVED'"
+            )
+        state_rel = f"{self.projects_dir}/{project_id}/_project/state.md"
+        if authorize_read is not None:
+            authorize_read(state_rel)
+        state_bytes, _ = stable_read(self.root, state_rel)
+        state_text = state_bytes.decode("utf-8-sig")
+        manifest = self.validate(project_id, include_local=include_local)
+        self._validate_ready_state_text(
+            project_id, manifest, state_rel, state_text, authorize_read=authorize_read
+        )
+        recon_rel = f"{self.projects_dir}/{project_id}/research/00_onboarding_recon.md"
+        recon_path = confined(self.root, recon_rel)
+        if recon_path.exists():
+            if authorize_read is not None:
+                authorize_read(recon_rel)
+            recon_bytes, _ = stable_read(self.root, recon_rel)
+            recon_text = recon_bytes.decode("utf-8-sig")
+            if not recon_text.strip() or _TEMPLATE_TOKEN_RE.search(recon_text) or "[[FILL:" in recon_text:
+                raise ValueError(f"READY check failed: {recon_rel} is empty or contains unresolved placeholders")
         return pdp_result, {
             "status": "READY",
             "gate2_ready": gate2,
             "state_file": state_rel,
             "state_updated": True,
+        }
+
+    def mark_ready(
+        self,
+        project_id,
+        job_rel,
+        *,
+        approve_gate2=False,
+        summary=None,
+        limitations=None,
+        receipt_rel=None,
+        authorize_read=None,
+        include_local=None,
+    ):
+        """Atomically approve Gate 2, update state/JOB if needed, verify ready, create checkpoint, and write Stage 3 receipt."""
+        from .checkpoints import CheckpointStore
+        from .models import Job
+
+        if approve_gate2 is not True:
+            raise ValueError("project ready requires explicit --approve-gate2 confirmation")
+        slug(project_id)
+        if summary is not None:
+            safe_text(summary, limit=1000)
+        if limitations is not None:
+            safe_text(limitations, limit=1000)
+
+        norm_job_rel = branch_relative(job_rel)
+        prefix = f"{self.projects_dir}/{project_id}"
+        qa_stage3_prefix = f"{self.layout.qa_runs_dir}/{project_id}/stage3"
+        target_receipt_rel = (
+            branch_relative(receipt_rel)
+            if receipt_rel is not None
+            else f"{qa_stage3_prefix}/READY_RECEIPT_{project_id}.json"
+        )
+        if (
+            target_receipt_rel == qa_stage3_prefix
+            or not target_receipt_rel.startswith(qa_stage3_prefix + "/")
+            or not target_receipt_rel.endswith(".json")
+        ):
+            raise ValueError(f"Stage 3 receipt must be a .json file under {qa_stage3_prefix}")
+
+        state_rel = f"{prefix}/_project/state.md"
+        recon_rel = f"{prefix}/research/00_onboarding_recon.md"
+        pdp_rel = f"{prefix}/_project/pdp.json"
+        ready_lock_rel = f"{prefix}/state/.ready.lock"
+        orig_job_bytes, _ = stable_read(self.root, norm_job_rel)
+        job_obj = strict_json_loads(orig_job_bytes.decode("utf-8-sig"))
+        orig_contract = Job.from_dict(job_obj)
+        lock_gate = (
+            "gate1_bootstrap"
+            if orig_contract.approval_gates.get("gate1_bootstrap") == "APPROVED"
+            else "gate2_ready"
+        )
+        if not orig_contract.allows(ready_lock_rel, write=True, gate=lock_gate):
+            raise ValueError(f"JOB does not allow acquiring readiness lock at {ready_lock_rel}")
+        confined(self.root, f"{prefix}/state").mkdir(parents=True, exist_ok=True)
+
+        with workspace_lock(self.root, ready_lock_rel):
+            manifest = self.ensure_active(project_id)
+            if authorize_read is not None:
+                authorize_read(state_rel)
+            orig_job_bytes, _ = stable_read(self.root, norm_job_rel)
+            job_obj = strict_json_loads(orig_job_bytes.decode("utf-8-sig"))
+            orig_contract = Job.from_dict(job_obj)
+            if not orig_contract.allows(norm_job_rel):
+                raise ValueError("JOB must allow reading its own contract")
+            if orig_contract.project != project_id:
+                raise ValueError("JOB project does not match the branch")
+            if orig_contract.integrator != manifest.integrator:
+                raise ValueError("JOB integrator does not match the branch integrator")
+            if "gate2_ready" not in orig_contract.approval_gates:
+                raise ValueError("JOB approval_gates must declare 'gate2_ready'")
+            if (
+                "gate1_bootstrap" in orig_contract.approval_gates
+                and orig_contract.approval_gates.get("gate1_bootstrap") != "APPROVED"
+            ):
+                raise ValueError("JOB gate1_bootstrap must be APPROVED before Gate 2 ready")
+            expected_bootstrap_rel = f"{self.layout.qa_runs_dir}/{project_id}/JOB_BOOTSTRAP_{project_id}.json"
+            if (
+                orig_contract.approval_gates.get("gate2_ready") != "APPROVED"
+                and norm_job_rel.casefold() != expected_bootstrap_rel.casefold()
+                and not orig_contract.allows(norm_job_rel, write=True, gate=lock_gate)
+            ):
+                raise ValueError(f"JOB does not allow updating gate2_ready in {norm_job_rel}")
+
+            updated_job_obj = json.loads(json.dumps(job_obj))
+            updated_job_obj["approval_gates"]["gate2_ready"] = "APPROVED"
+            candidate_contract = Job.from_dict(updated_job_obj)
+            if not candidate_contract.allows(target_receipt_rel, write=True, gate="gate2_ready") or not candidate_contract.allows(target_receipt_rel):
+                raise ValueError(f"JOB does not allow Stage 3 receipt write at {target_receipt_rel}")
+            if not candidate_contract.allows(state_rel):
+                raise ValueError(f"JOB does not allow reading {state_rel}")
+
+            state_target = confined(self.root, state_rel)
+            job_target = confined(self.root, norm_job_rel)
+            receipt_target = confined(self.root, target_receipt_rel)
+            if receipt_target.exists():
+                raise ValueError(f"Stage 3 receipt already exists: {target_receipt_rel}")
+
+            ready_status = "READY_WITH_LIMITATIONS" if limitations else "READY"
+            orig_state_bytes, _ = stable_read(self.root, state_rel)
+            orig_state_text = orig_state_bytes.decode("utf-8-sig")
+            if summary is not None:
+                state_gate = (
+                    "gate1_bootstrap"
+                    if candidate_contract.approval_gates.get("gate1_bootstrap") == "APPROVED"
+                    else "gate2_ready"
+                )
+                if not candidate_contract.allows(state_rel, write=True, gate=state_gate):
+                    raise ValueError(f"JOB does not allow updating {state_rel}")
+                sep = "" if orig_state_text.endswith("\n\n") else ("\n" if orig_state_text.endswith("\n") else "\n\n")
+                lim_line = f"- Limitations: {limitations.strip()}\n" if limitations else ""
+                candidate_state_text = (
+                    f"{orig_state_text}{sep}## Stage 3 Readiness\n"
+                    f"- Status: {ready_status}\n"
+                    f"- {summary.strip()}\n"
+                    f"{lim_line}"
+                )
+            else:
+                candidate_state_text = orig_state_text
+
+            self._validate_ready_state_text(
+                project_id, manifest, state_rel, candidate_state_text, authorize_read=authorize_read
+            )
+            self.check_pdp(project_id, authorize_read=authorize_read, include_local=include_local)
+
+            cp_files = ["_project/state.md"]
+            if confined(self.root, recon_rel).exists():
+                if authorize_read is not None:
+                    authorize_read(recon_rel)
+                recon_bytes, _ = stable_read(self.root, recon_rel)
+                recon_text = recon_bytes.decode("utf-8-sig")
+                if not recon_text.strip() or _TEMPLATE_TOKEN_RE.search(recon_text) or "[[FILL:" in recon_text:
+                    raise ValueError(f"READY check failed: {recon_rel} is empty or contains unresolved placeholders")
+                cp_files.append("research/00_onboarding_recon.md")
+            if confined(self.root, pdp_rel).exists():
+                cp_files.append("_project/pdp.json")
+
+            cp_gate = (
+                "gate1_bootstrap"
+                if candidate_contract.approval_gates.get("gate1_bootstrap") == "APPROVED"
+                else "gate2_ready"
+            )
+            if not candidate_contract.allows(f"{prefix}/state/checkpoints", write=True, gate=cp_gate):
+                raise ValueError("JOB does not allow creating Stage 3 checkpoint")
+
+            wrote_state = False
+            wrote_job = False
+            wrote_receipt = False
+            try:
+                if summary is not None:
+                    _atomic_replace_bytes(state_target, candidate_state_text.encode("utf-8"))
+                    wrote_state = True
+                if orig_contract.approval_gates.get("gate2_ready") != "APPROVED":
+                    _atomic_replace_bytes(job_target, json_bytes(updated_job_obj))
+                    wrote_job = True
+
+                pdp_res, ready_res = self.check_ready(
+                    project_id, candidate_contract, authorize_read=authorize_read, include_local=include_local
+                )
+                ready_status = "READY_WITH_LIMITATIONS" if limitations else "READY"
+                cp_summary = (
+                    f"Stage 3 {ready_status}: Gate 2 approved and workspace verified"
+                    + (f" ({limitations.strip()})" if limitations else "")
+                )
+                cp_store = CheckpointStore(
+                    self,
+                    project_id,
+                    authorize=lambda p: None if candidate_contract.allows(p, write=True, gate=cp_gate) else (_ for _ in ()).throw(
+                        ValueError(f"JOB does not allow checkpoint write: {p}")
+                    ),
+                    authorize_read=lambda p: None if candidate_contract.allows(p) else (_ for _ in ()).throw(
+                        ValueError(f"JOB does not allow checkpoint read: {p}")
+                    ),
+                )
+                cp_record = cp_store.create(candidate_contract.scope, summary=cp_summary, files=cp_files)
+                receipt_payload = {
+                    "schema_version": 1,
+                    "status": ready_status,
+                    "project_id": project_id,
+                    "job_id": candidate_contract.job_id,
+                    "gate2_ready": "APPROVED",
+                    "pdp_check": pdp_res,
+                    "ready_check": ready_res,
+                    "checkpoint_id": cp_record["checkpoint_id"],
+                    "checkpoint_files": cp_files,
+                    "limitations": limitations.strip() if limitations else None,
+                    "timestamp": datetime.now(timezone.utc).isoformat(),
+                }
+                receipt_doc = {**receipt_payload, "hash": record_hash(receipt_payload)}
+                receipt_target.parent.mkdir(parents=True, exist_ok=True)
+                receipt_tmp = receipt_target.parent / f".{receipt_target.name}.{os.getpid()}.tmp"
+                try:
+                    with receipt_tmp.open("xb") as stream:
+                        stream.write(json_bytes(receipt_doc))
+                        stream.flush()
+                        os.fsync(stream.fileno())
+                    os.replace(receipt_tmp, receipt_target)
+                    wrote_receipt = True
+                finally:
+                    if receipt_tmp.exists():
+                        receipt_tmp.unlink(missing_ok=True)
+                return {
+                    "status": ready_status,
+                    "project_id": project_id,
+                    "job": norm_job_rel,
+                    "gate2_ready": "APPROVED",
+                    "pdp_check": pdp_res,
+                    "ready_check": ready_res,
+                    "checkpoint_id": cp_record["checkpoint_id"],
+                    "receipt": target_receipt_rel,
+                    "limitations": receipt_doc["limitations"],
+                }
+            except BaseException:
+                if wrote_receipt:
+                    receipt_target.unlink(missing_ok=True)
+                if wrote_job:
+                    _atomic_replace_bytes(job_target, orig_job_bytes)
+                if wrote_state:
+                    _atomic_replace_bytes(state_target, orig_state_bytes)
+                raise
+
+    def lock_plan(
+        self,
+        project_id,
+        *,
+        plan_path,
+        draft_sha256,
+        critic_provenance,
+        critic_model,
+        critical_findings_count,
+        resolutions=(),
+        plan_wave=1,
+        approve_plan=False,
+        authorize=_no_authorization_required,
+        authorize_read=None,
+    ):
+        """Record Plan Red-Team Gate review receipt + user plan lock SHA before W3 build."""
+        slug(project_id)
+        if approve_plan is not True:
+            raise ValueError("W2 Plan Lock requires explicit --approve-plan confirmation")
+        if type(plan_wave) is not int or plan_wave not in (1, 2):
+            raise ValueError("plan_wave must be 1 or 2")
+        if not isinstance(draft_sha256, str) or not HEX.fullmatch(draft_sha256):
+            raise ValueError("invalid draft_sha256 (expected 64 hex chars)")
+        if critic_provenance not in VALID_CRITIC_PROVENANCES:
+            raise ValueError(f"invalid critic_provenance {critic_provenance!r}")
+        safe_text(critic_model, limit=200)
+        if type(critical_findings_count) is not int or critical_findings_count < 0:
+            raise ValueError("critical_findings_count must be a non-negative integer")
+        if not isinstance(resolutions, (list, tuple)):
+            raise ValueError("resolutions must be a list of strings")
+        normalized_resolutions = [safe_text(item, limit=500) for item in resolutions]
+        if len(normalized_resolutions) < critical_findings_count:
+            raise ValueError(
+                f"Plan Red-Team Gate unresolved: {critical_findings_count} critical finding(s) require resolutions"
+            )
+
+        self.ensure_active(project_id)
+        rel_plan = branch_relative(plan_path)
+        if rel_plan.casefold().startswith(("work/web_returns/", "work/web_packs/")):
+            raise ValueError(f"W2 Plan Lock rejects quarantined Web-AI path as plan artifact: {rel_plan}")
+        prefix = f"{self.projects_dir}/{project_id}"
+        full_plan_rel = f"{prefix}/{rel_plan}"
+        if authorize_read is not None:
+            authorize_read(full_plan_rel)
+        locked_sha = file_hash(self.resolve_project_path(project_id, rel_plan))
+
+        lock_rel = f"{prefix}/_project/plan_lock.json"
+        lock_file = f"{prefix}/state/.plan-lock.lock"
+        for path in (lock_rel, lock_rel + ".tmp", lock_file):
+            authorize(path)
+        confined(self.root, f"{prefix}/state").mkdir(parents=True, exist_ok=True)
+        with workspace_lock(self.root, lock_file, authorize) as lock_token:
+            payload = {
+                "schema_version": 1,
+                "project_id": project_id,
+                "plan_wave": plan_wave,
+                "plan_path": rel_plan,
+                "draft_sha256": draft_sha256.lower(),
+                "locked_plan_sha256": locked_sha,
+                "critic_provenance": critic_provenance,
+                "critic_model": critic_model.strip(),
+                "critical_findings_count": critical_findings_count,
+                "resolutions": normalized_resolutions,
+                "user_approved": True,
+                "locked_at": datetime.now(timezone.utc).isoformat(),
+            }
+            record = {**payload, "hash": record_hash(payload)}
+            write_data(self.root, lock_rel, record, authorize, lock_token=lock_token)
+        return record
+
+    def verify_plan_lock(self, project_id, *, authorize_read=None):
+        """Fail closed if _project/plan_lock.json is missing, invalid, or drifted from locked plan file."""
+        manifest = self.validate(project_id)
+        prefix = f"{self.projects_dir}/{project_id}"
+        lock_rel = f"{prefix}/_project/plan_lock.json"
+        lock_target = confined(self.root, lock_rel)
+        if not lock_target.exists():
+            raise ValueError(
+                f"W2 Plan Lock BLOCKED: missing {lock_rel}; complete Plan Red-Team Gate and run 'project lock-plan'"
+            )
+        if authorize_read is not None:
+            authorize_read(lock_rel)
+        raw_bytes, _ = stable_read(self.root, lock_rel)
+        data = strict_json_loads(raw_bytes.decode("utf-8-sig"))
+        expected_keys = {
+            "schema_version", "project_id", "plan_wave", "plan_path", "draft_sha256",
+            "locked_plan_sha256", "critic_provenance", "critic_model",
+            "critical_findings_count", "resolutions", "user_approved", "locked_at", "hash",
+        }
+        if (not isinstance(data, dict) or set(data) != expected_keys
+                or type(data["schema_version"]) is not int or data["schema_version"] != 1
+                or data["project_id"] != manifest.project_id
+                or type(data["plan_wave"]) is not int or data["plan_wave"] not in (1, 2)
+                or data["critic_provenance"] not in VALID_CRITIC_PROVENANCES
+                or data["user_approved"] is not True
+                or type(data["critical_findings_count"]) is not int or data["critical_findings_count"] < 0
+                or not isinstance(data["resolutions"], list)
+                or len(data["resolutions"]) < data["critical_findings_count"]):
+            raise ValueError("W2 Plan Lock BLOCKED: invalid _project/plan_lock.json record")
+        payload = {k: v for k, v in data.items() if k != "hash"}
+        if data["hash"] != record_hash(payload):
+            raise ValueError("W2 Plan Lock BLOCKED: _project/plan_lock.json hash integrity mismatch")
+        rel_plan = branch_relative(data["plan_path"])
+        if rel_plan.casefold().startswith(("work/web_returns/", "work/web_packs/")):
+            raise ValueError(f"W2 Plan Lock BLOCKED: quarantined Web-AI path cannot serve as locked plan: {rel_plan}")
+        full_plan_rel = f"{prefix}/{rel_plan}"
+        if authorize_read is not None:
+            authorize_read(full_plan_rel)
+        actual_sha = file_hash(self.resolve_project_path(project_id, rel_plan))
+        if actual_sha != data["locked_plan_sha256"]:
+            raise ValueError(
+                f"W3 Plan Lock SHA mismatch: {rel_plan} changed after lock; "
+                "run Plan Wave 2 re-critique and 'project lock-plan'"
+            )
+        return {
+            "status": "VERIFIED",
+            "plan_path": rel_plan,
+            "plan_wave": data["plan_wave"],
+            "locked_plan_sha256": actual_sha,
+            "critic_provenance": data["critic_provenance"],
+            "critic_model": data["critic_model"],
         }
 
     def lifecycle(self, project_id, *, include_local=None):
@@ -823,10 +1237,12 @@ class ProjectFactory:
         target_registry = self.registry_path if track_registry else self.local_registry_path
         lock = self.registry_lock_path
         extra_paths = (f"{branch}/_project/pdp.json",) if pdp_pin is not None else ()
+        recon_dir = f"{branch}/research"
+        recon_file = f"{recon_dir}/00_onboarding_recon.md"
         for path in (branch, target_registry, target_registry + ".tmp", lock,
                      *(f"{branch}/{name}" for name in (*TEMPLATE_DIRS, *TEMPLATE_FILES, "PROJECT.json",
                                                        LIFECYCLE, LIFECYCLE + ".tmp", LIFECYCLE_LOCK)),
-                     *extra_paths):
+                     recon_dir, recon_file, *extra_paths):
             authorize(path)
 
         @contextmanager
@@ -870,6 +1286,9 @@ class ProjectFactory:
                     rendered = _TEMPLATE_TOKEN_RE.sub(lambda match: replacements[match.group(0)], text)
                     with confined(self.root, f"{branch}/{name}").open("x", encoding="utf-8") as stream:
                         stream.write(rendered)
+                confined(self.root, recon_dir).mkdir(exist_ok=True)
+                with confined(self.root, recon_file).open("x", encoding="utf-8") as stream:
+                    stream.write(_initial_onboarding_recon_markdown(manifest))
                 with confined(self.root, f"{branch}/PROJECT.json").open("xb") as stream:
                     stream.write(json_bytes(asdict(manifest)))
                 if pdp_pin is not None:

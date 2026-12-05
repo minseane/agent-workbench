@@ -1,0 +1,66 @@
+# GitHub Publishing, Releases & Two-Way Exchange Playbook
+
+> Practical maintainer and contributor workflow for **APWU** projects shipped on GitHub — covering repo settings, Human-First presentation, SemVer ZIP releases, and **bidirectional `main <-> Users` synchronization**.
+
+---
+
+## 1. Repository Settings & Front-Page Setup
+
+Before announcing a public repository or cutting a release:
+1. **About & Topics (`Tags`):** Set a concise user-facing description (< 200 chars), homepage/docs URL if applicable, and **8–15 accurate lowercase Topics** covering architecture, language, AI tools, QA, and license (e.g., `ai-agents`, `agentic-workflow`, `python`, `zero-dependencies`, `qa-automation`, `claude-code`, `codex`, `cursor`, `agplv3`).
+2. **Governance & Community Files:** Keep root `LICENSE`, `THIRD_PARTY_LICENSES.md`, `SECURITY.md`, `CONTRIBUTING.md`, `UPGRADE.md`, and `.github/ISSUE_TEMPLATE/` current.
+3. **Human-First README Discipline (3-Surface Rule):**
+   - Root `README.md` (and optional `docs/readme.vi.md`) speaks strictly to **GitHub visitors**: core pain solved, 5-phase workflow overview (`PDL-5W`), `< 60s` Quick Start, presets, CLI summary, two-way upgrade/contribute paths, and FAQ.
+   - **Zero internal sprint telemetry** (`Cycle`, `Wave`, internal Q/R tags, raw handoff/QA paths) belongs in `README.md`; detailed operational mechanics live in `docs/`.
+4. **Clean Branch & Ignore Rules:** Protect `main`, require green CI checks before merge, and ensure local workspaces (`workspaces/`) and machine overrides (`config/*.local.json`, `skills/local_catalog/`) stay git-ignored.
+
+---
+
+## 2. Releases, SemVer Tags, Clean ZIPs & SHA-256
+
+Follow the 3-tier cadence (`vX.Y.Z+1` hotfix, `vX.Y+1.0` feature batch, weekly polish):
+1. **Pre-Release Verification Gate:**
+   - Bump `pyproject.toml` version and add a dated section in `CHANGELOG.md` without removing earlier release entries.
+   - Confirm docs match CLI/presets (`docs-sync-audit`) and run full portable clean-env checks:
+     ```bash
+     python -B wb.py --json verify-core --portable
+     ```
+2. **Push Commit & Create Annotated SemVer Tag:**
+   ```bash
+   git tag -a vX.Y.Z -m "Release vX.Y.Z"
+   git push origin main --follow-tags
+   ```
+3. **Generate Clean Deterministic Release ZIP + SHA-256:**
+   Never zip `.git/`, `__pycache__/`, `workspaces/`, `*.local.json`, or raw temporary directories. Build from `git archive` (or allowlisted filtered copy):
+   ```bash
+   git archive --format=zip --prefix=agent-workbench-vX.Y.Z/ -o agent-workbench-vX.Y.Z.zip vX.Y.Z
+   ```
+   Compute and record the archive SHA-256 (`sha256sum` / `Get-FileHash -Algorithm SHA256`), then attach both the `.zip` and `.sha256` to the GitHub Release (`gh release create vX.Y.Z agent-workbench-vX.Y.Z.zip ...`) with plain `BEFORE -> AFTER` release notes.
+
+---
+
+## 3. Two-Way Maintainer <-> User Exchange (`main <-> Users`)
+
+APWU is designed so upstream improvements flow smoothly **down to users** without clobbering their work, while real fixes and presets flow **back upstream**.
+
+### 3.1 Downstream: Upstream `main` -> Users (Update Notice + Non-Destructive Upgrades)
+1. **Opt-In Update Check & AI Notice (`0` Silent Network Calls):** Run `python -B wb.py --json doctor --check-update` (or ask your AI assistant *"Check for APWU updates"*). APWU checks `https://api.github.com/repos/<owner>/<repo>/releases/latest` read-only, detects `git_clone` vs `zip_extract`, tells you calmly if a newer SemVer release exists, and **never** auto-overwrites local files (`"auto_applied": false`).
+2. **Isolated User State:** Personal projects live under git-ignored `workspaces/<id>/`; machine runtime policies, UI preferences, tool snapshots, and custom leak rules stay in `config/*.local.json` and optional `config/private_leak_rules.json`; external synced skills stay in `skills/local_catalog/`.
+3. **Option A — Git Clone Upgrade:** Run `git checkout main && git pull --ff-only origin main` (never pull `origin main` while checked out on a feature branch), then run `python -B wb.py --json doctor` and `python -B wb.py --json verify-core --portable`.
+4. **Option B — Downloaded Release ZIP Upgrade (No Git Needed):** Verify the `.sha256` checksum, extract the new ZIP into a **new sibling folder** (never overwrite an active folder in place), copy **only** `workspaces/`, `config/*.local.json`, optional `config/private_leak_rules.json`, and optional `skills/local_catalog/` from the old folder (merge `config/project_registry.json` entries only if `--track-registry` was used), verify the copy with `doctor` & `verify-core --portable`, then archive the old folder.
+5. **Preset 2-Way Update Preview (`_project/pdp.json`):** When a new release updates `presets/*.md` in `presets/presets_manifest.json`, compare pinned `pdp_sha256` against the manifest and diff changes **before** adopting — keeping Layer-3 `local_overlay_paths` intact.
+
+### 3.2 Upstream: Users -> Maintainer (`CSE` -> Issues / PRs)
+1. **Structured Capture (`CSE`):** Capture real bugs, OS quirks, or missing workflows inside `_project/registers/lessons.md` (`Issue -> Lesson -> Candidate -> Verified Fix`).
+2. **Two-Way Community Intake:** Use `.github/ISSUE_TEMPLATE/` (`bug_report.md`, `feature_or_preset.md`) and `.github/pull_request_template.md` with exact reproduction steps, anonymized logs, and `python -B wb.py --json doctor` output (never include secrets or personal home paths).
+3. **PR Acceptance Bar:**
+   - Pure Python `3.11–3.13` standard library (`dependencies = []`) for engine changes.
+   - `>= 1` concrete regression test + clean `python -B wb.py --json verify-core --portable` pass.
+   - Any vendored skills carry verified compatible licenses (`MIT`, `Apache-2.0`, `BSD`, `GPL-3.0`, or `AGPL-3.0`), rebuilt via `build-registry`.
+
+---
+
+## 4. Dual-Track Repository Boundary (Maintainer Internal vs Public OSS)
+
+- Maintain **one clean outward direction** from a private maintainer workspace to the Public OSS repository using an allowlisted exporter (`0` private project data, `0` house-only model/effort bans; Public `config/runtime_profiles.json` ships neutral `[]` / `{}`).
+- Promote community PRs or field lessons back upstream **selectively** only when generally reusable (`>= 2` project families, zero bloat, verified tests). For Vietnamese instructions, see [two-way-exchange-guide.vi.md](two-way-exchange-guide.vi.md).

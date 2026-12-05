@@ -4,40 +4,40 @@
       "base_project_type": "domain-workflow",
       "path": "presets/domain-workflow.md",
       "pdp_id": "domain-workflow",
-      "sha256": "dd8d0657df76643cb4b69a689530f2233075071cff694e668c3f6a2ee3f83646",
+      "sha256": "193987df656fc816daf722076748124a12144a4d063a7147211e0f4db5d17ec2",
       "tier": "DEEP",
-      "version": "1.0.0"
+      "version": "1.1.0"
     },
     {
       "base_project_type": "research",
       "path": "presets/research.md",
       "pdp_id": "research",
-      "sha256": "13eeca1320a9e32951fe3c5f33a34e3171d04f6b4ee175034f856ba17e75495e",
+      "sha256": "a24fd92cead41f72f2d409ebffb9661476c4c8440ea1156b5fa457789f999995",
       "tier": "DEEP",
-      "version": "1.0.0"
+      "version": "1.1.0"
     },
     {
       "base_project_type": "software-tool",
       "path": "presets/software-tool.md",
       "pdp_id": "software-tool",
-      "sha256": "a895af815bb860c4e689d484f58e0e08b9c8eede71ed0a92e78faa66231b6e8c",
+      "sha256": "5d0289bd5c49222841ddb8ae168004943fcf73607b7ba34d9ad99c528647e538",
       "tier": "DEEP",
-      "version": "1.0.1"
+      "version": "1.1.0"
     },
     {
       "base_project_type": "desktop-web-app",
-      "path": null,
+      "path": "presets/desktop-web-app.md",
       "pdp_id": "desktop-web-app",
-      "sha256": null,
-      "tier": "THIN_INDEX",
+      "sha256": "3070968f75dcadd26ad7872b4cfba7bc91a0a614a824ec5218d9e9801962c70b",
+      "tier": "DEEP",
       "version": "1.0.0"
     },
     {
       "base_project_type": "automation",
-      "path": null,
+      "path": "presets/automation.md",
       "pdp_id": "automation",
-      "sha256": null,
-      "tier": "THIN_INDEX",
+      "sha256": "4665f657ddc350cbfd09ce4154cfa3e95ba6b12fd8e5001b5a968e91baebc510",
+      "tier": "DEEP",
       "version": "1.0.0"
     },
     {

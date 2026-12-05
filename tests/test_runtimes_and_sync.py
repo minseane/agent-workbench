@@ -1,6 +1,9 @@
 """Unit tests for runtime QA fallback, model/effort guards, doctor MAX_PATH warnings, and SSRF sync safety."""
 import io
+import json
+import os
 from pathlib import Path
+import shutil
 import sys
 import tempfile
 import unittest
@@ -86,15 +89,40 @@ class RuntimesAndSyncTests(unittest.TestCase):
         self.assertEqual(manual["selected"], "manual-fresh-session-review")
         self.assertEqual(manual["provenance"], "MANUAL_FRESH_CONTEXT_REQUIRED")
 
+        # Public starter ships neutral runtime policy (`[]` / `{}`) and supports `xhigh`.
         for alias in ("flash", "flash_lite", "pro"):
-            with self.assertRaisesRegex(ValueError, "forbidden opaque model alias"):
-                AntigravityCLIAdapter(ROOT, model=alias)
+            agy = AntigravityCLIAdapter(ROOT, model=alias)
+            self.assertEqual(agy.model, alias)
 
-        with self.assertRaisesRegex(ValueError, "prohibits high effort"):
-            CodexCLIAdapter(ROOT, model="gpt-6.2-astra", effort="high")
+        astra_high = CodexCLIAdapter(ROOT, model="gpt-6.2-astra", effort="high")
+        self.assertEqual(astra_high.effort, "high")
 
-        with self.assertRaisesRegex(ValueError, "forbidden reasoning effort"):
-            CodexCLIAdapter(ROOT, effort="xhigh")
+        xhigh_adapter = CodexCLIAdapter(ROOT, effort="xhigh")
+        self.assertEqual(xhigh_adapter.effort, "xhigh")
+
+        for bad_effort in ("max", "ultra"):
+            with self.assertRaisesRegex(ValueError, "forbidden reasoning effort"):
+                CodexCLIAdapter(ROOT, effort=bad_effort)
+
+        # Custom `.local.json` policy adds team-specific bans cleanly without Core coupling.
+        with tempfile.TemporaryDirectory(prefix=".oss-rt-policy-") as td:
+            custom_root = Path(td)
+            (custom_root / "config").mkdir(parents=True)
+            (custom_root / "skills").mkdir(parents=True)
+            shutil.copy2(ROOT / "config/runtime_profiles.json", custom_root / "config/runtime_profiles.json")
+            (custom_root / "config/runtime_profiles.local.json").write_text(
+                json.dumps({
+                    "forbidden_opaque_aliases": ["flash", "flash_lite", "pro"],
+                    "model_effort_caps": {"astra": ["minimal", "low", "medium"]},
+                }),
+                encoding="utf-8",
+            )
+            with patch.dict(os.environ, {"WORKBENCH_PORTABLE_CI": "0"}):
+                for alias in ("flash", "flash_lite", "pro"):
+                    with self.assertRaisesRegex(ValueError, "forbidden opaque model alias"):
+                        AntigravityCLIAdapter(custom_root, model=alias)
+                with self.assertRaisesRegex(ValueError, "prohibits effort"):
+                    CodexCLIAdapter(custom_root, model="gpt-6.2-astra", effort="high")
 
         safe_env = _safe_runtime_environment()
         self.assertEqual(safe_env.get("GIT_TERMINAL_PROMPT"), "0")
@@ -139,6 +167,27 @@ class RuntimesAndSyncTests(unittest.TestCase):
                     "vendored": False,
                 }],
             }))
+
+            class _RedirectResp(io.BytesIO):
+                def __init__(self, location):
+                    super().__init__(b"")
+                    self.status = 302
+                    self.code = 302
+                    self.reason = "Found"
+                    self.msg = "Found"
+                    from email.message import Message
+                    hdr = Message()
+                    hdr["Location"] = location
+                    self.headers = hdr
+                    self.info = lambda: hdr
+
+            with patch.object(
+                urllib.request.HTTPSHandler,
+                "https_open",
+                return_value=_RedirectResp("https://127.0.0.1/evil.zip"),
+            ):
+                with self.assertRaisesRegex(ValueError, "disallowed archive host"):
+                    sync_curated_source(tmp, "deep-ext")
 
             class FakeResp:
                 def __init__(self, payload):

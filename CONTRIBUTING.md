@@ -1,14 +1,15 @@
-# Contributing to Agent Workbench
+# Contributing to Agentic Project Workbench Unified (`APWU`)
 
-Thanks for your interest in contributing. Keep pull requests focused, small, and dependency-free.
+Thanks for helping improve **APWU**! Keep changes focused, practical, verified, and zero-dependency. See the full maintainer/community workflow in [docs/publishing/github-publishing-and-community.md](docs/publishing/github-publishing-and-community.md) ([Hướng dẫn Tiếng Việt](docs/publishing/two-way-exchange-guide.vi.md)).
 
-## Rules
+## Contribution Rules
 
-1. **Zero external dependencies:** `src/workbench_core/` must remain pure Python 3.11–3.13 standard library.
-2. **Permissive licenses only:** Any vendored skill or code must carry an explicit `MIT`, `Apache-2.0`, `BSD`, or `ISC` license with no `GPL`/`AGPL`/`CC-BY-NC` terms.
-3. **No personal paths or secrets:** Never commit `*.local.json` files, home directory paths, or credentials.
-4. **Tests required:** Add deterministic `unittest` coverage for behavior changes and verify:
+1. **Zero external dependencies:** `src/workbench_core/` and `wb.py` must run strictly on the Python 3.11–3.13 standard library (`dependencies = []`).
+2. **AGPL-3.0 compatible licenses only:** Any vendored code or third-party skill pack must carry an explicit `LICENSE` / `LICENSE.txt` (`MIT`, `Apache-2.0`, `BSD`, `GPL-3.0`, or `AGPL-3.0`; `CC-BY-NC` and unlicensed repos are strictly rejected).
+3. **No personal paths, secrets, or internal telemetry:** Never commit `*.local.json`, personal workspaces, home paths, tokens, or internal sprint telemetry inside `README.md` / `docs/readme.vi.md`.
+4. **Tests & Dual-Audience Doc-Sync:** Include deterministic `unittest` coverage for behavior changes, keep CLI docs/guides in sync (`README.md`, `docs/readme.vi.md`, `docs/user-guide*.md`), and pass:
    ```bash
-   PYTHONPATH=src python3 -B -m workbench_core --json verify-core
+   python -B wb.py --json verify-core --portable
    ```
-5. Rebuild `skills/registry/skills_index.json` via `workbench_core build-registry` whenever skills under `skills/core/` or `skills/third-party/` change.
+5. Rebuild `skills/registry/skills_index.json` via `python -B wb.py --json build-registry` if files under `skills/core/` or `skills/third-party/` change.
+6. Log proven recurring patterns cleanly (`CSE` `Issue -> Lesson -> PR`) via `.github/ISSUE_TEMPLATE/` and `.github/pull_request_template.md`.

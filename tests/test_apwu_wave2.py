@@ -17,7 +17,15 @@ ROOT = Path(__file__).resolve().parents[1]
 class PublicStarterApwuWave2Tests(unittest.TestCase):
     def test_public_presets_and_manifest_integrity(self):
         presets_dir = ROOT / "presets"
-        for fname in ("INDEX.md", "presets_manifest.json", "domain-workflow.md", "research.md", "software-tool.md"):
+        for fname in (
+            "INDEX.md",
+            "presets_manifest.json",
+            "domain-workflow.md",
+            "research.md",
+            "software-tool.md",
+            "desktop-web-app.md",
+            "automation.md",
+        ):
             self.assertTrue((presets_dir / fname).is_file(), fname)
 
         manifest = json.loads((presets_dir / "presets_manifest.json").read_text(encoding="utf-8-sig"))
@@ -26,11 +34,14 @@ class PublicStarterApwuWave2Tests(unittest.TestCase):
             set(by_id),
             {"domain-workflow", "research", "software-tool", "desktop-web-app", "automation", "build-project"},
         )
-        for pid in ("domain-workflow", "research", "software-tool"):
+        for pid in ("domain-workflow", "research", "software-tool", "desktop-web-app", "automation"):
             row = by_id[pid]
             self.assertEqual(row["tier"], "DEEP")
+            self.assertEqual(row["path"], f"presets/{pid}.md")
             actual_sha = hashlib.sha256((presets_dir / f"{pid}.md").read_bytes()).hexdigest()
             self.assertEqual(row["sha256"], actual_sha, pid)
+        self.assertEqual(by_id["build-project"]["tier"], "THIN_INDEX")
+        self.assertIsNone(by_id["build-project"]["path"])
 
     def test_layer1_apwu_branding_and_bilingual_guides_keep_layer2_intact(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
@@ -120,6 +131,8 @@ class PublicStarterApwuWave2Tests(unittest.TestCase):
             pin = json.loads((root / "workspaces/oss-lit/_project/pdp.json").read_text(encoding="utf-8"))
             self.assertEqual(pin["pdp_id"], "research")
             self.assertEqual(pin["schema_version"], 1)
+            expected_pdp_sha = hashlib.sha256((root / "presets/research.md").read_bytes()).hexdigest()
+            self.assertEqual(pin["pdp_sha256"], expected_pdp_sha)
             ProjectManifest.from_dict(json.loads((root / "workspaces/oss-lit/PROJECT.json").read_text(encoding="utf-8")))
             boot_job = Job.from_dict(json.loads((root / res["bootstrap_job"]).read_text(encoding="utf-8")))
             self.assertEqual(boot_job.scope, "onboarding-stage-2")
@@ -180,9 +193,10 @@ class PublicStarterApwuWave2Tests(unittest.TestCase):
         self.assertEqual({row[1] for row in util_specs}, {"nlm", "pandoc", "rg", "uv", "ffmpeg", "yt-dlp"})
 
         changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+        self.assertIn("## [1.4.0]", changelog)
         self.assertIn("## [1.3.1]", changelog)
         self.assertIn("## [1.3.0]", changelog)
-        self.assertIn('version = "1.3.1"', (ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+        self.assertIn('version = "1.4.0"', (ROOT / "pyproject.toml").read_text(encoding="utf-8"))
 
         for rel in ("README.md", "docs/readme.vi.md", "docs/user-guide.md", "docs/user-guide.vi.md"):
             content = (ROOT / rel).read_text(encoding="utf-8")
