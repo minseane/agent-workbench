@@ -10,7 +10,7 @@ import stat
 import time
 from uuid import uuid4
 
-from .paths import HEX, relative, within
+from .paths import HEX, _safe_link_count, relative, within
 from .projects import (
     PROJECTS, LIFECYCLE_LOCK, _no_authorization_required, branch_relative, evidence_path, file_hash, identifier,
     read_data, record_hash, safe_text, slug, workspace_lock, write_data,
@@ -32,14 +32,29 @@ STATE_FILE = "tasks/WORK.json"
 LOCK_FILE = "state/.work.lock"
 
 
-def _is_verified_empty_partial_copy(temp_path):
-    """Return True iff temp_path is a 0-byte regular file (interrupted right after open('xb'))."""
+def _is_verified_partial_copy(temp_path, source_path=None, expected_sha=None):
+    """Return True iff temp_path is a single-link regular partial copy matching source_path prefix (or empty)."""
     t_info = temp_path.lstat()
-    return (
-        stat.S_ISREG(t_info.st_mode)
-        and not (getattr(t_info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT)
-        and t_info.st_size == 0
-    )
+    if (not stat.S_ISREG(t_info.st_mode)
+            or getattr(t_info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+            or not _safe_link_count(temp_path, t_info)):
+        return False
+    if t_info.st_size == 0:
+        return True
+    if source_path is None or expected_sha is None or not source_path.is_file():
+        return False
+    if file_hash(source_path) != expected_sha:
+        return False
+    s_info = source_path.lstat()
+    if not stat.S_ISREG(s_info.st_mode) or t_info.st_size >= s_info.st_size:
+        return False
+    with temp_path.open("rb") as t_stream, source_path.open("rb") as s_stream:
+        while True:
+            t_chunk = t_stream.read(65536)
+            if not t_chunk:
+                return True
+            if s_stream.read(len(t_chunk)) != t_chunk:
+                return False
 
 
 def _sequence(values, validate):
@@ -694,12 +709,16 @@ class TaskStore:
                             or getattr(tinfo, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
                         raise ValueError("unsafe integration recovery temporary")
                     same_target = dest_path.exists() and os.path.samefile(temp_candidate, dest_path)
-                    is_empty_partial = (
+                    is_partial_copy = (
                         resuming_intent
                         and not dest_path.exists()
-                        and _is_verified_empty_partial_copy(temp_candidate)
+                        and _is_verified_partial_copy(
+                            temp_candidate,
+                            self.factory.resolve_project_path(self.project_id, source),
+                            entry.sha256,
+                        )
                     )
-                    if not same_target and not is_empty_partial and file_hash(temp_candidate) != entry.sha256:
+                    if not same_target and not is_partial_copy and file_hash(temp_candidate) != entry.sha256:
                         raise ValueError("unexpected non-matching integration temporary file")
                 intent_outputs.append({"source": source, "destination": destination, "sha256": entry.sha256})
             intent_payload = {
@@ -770,7 +789,7 @@ class TaskStore:
                     except ValueError:
                         reusable = False
                     if not reusable:
-                        if resuming_intent and _is_verified_empty_partial_copy(temporary):
+                        if resuming_intent and _is_verified_partial_copy(temporary, source, row["sha256"]):
                             temporary.unlink()
                             temp_info = None
                         else:
@@ -997,7 +1016,12 @@ class TaskStore:
                                 or getattr(tinfo, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
                             raise ValueError("unsafe integration recovery temporary")
                         same_target = dinfo is not None and dest_path.exists() and os.path.samefile(temp_path, dest_path)
-                        if same_target or file_hash(temp_path) == row["sha256"]:
+                        is_partial_copy = dinfo is None and _is_verified_partial_copy(
+                            temp_path,
+                            self.factory.resolve_project_path(self.project_id, row["source"]),
+                            row["sha256"],
+                        )
+                        if same_target or is_partial_copy or file_hash(temp_path) == row["sha256"]:
                             self.authorize(f"{prefix}/{dest_rel}.integrating")
                             verified_temp_files.append(temp_path)
                         else:

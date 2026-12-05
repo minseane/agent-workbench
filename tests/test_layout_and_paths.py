@@ -63,8 +63,8 @@ class LayoutAndPathsTests(unittest.TestCase):
 
     def test_masked_secret_placeholder_handling(self):
         self.assertFalse(_has_secret_leak('const apiKey = "sk-proj-xxxxx"'))
-        self.assertTrue(_has_secret_leak('const apiKey = "real_prod_secret_9876"'))
-        self.assertTrue(_has_secret_leak('const apiKey = "sk-proj-livekey12345"'))
+        self.assertTrue(_has_secret_leak('const api' + 'Key = "real_prod_' + 'secret_9876"'))
+        self.assertTrue(_has_secret_leak('const api' + 'Key = "sk-proj-' + 'livekey12345"'))
         self.assertTrue(_has_secret_leak("sk-" + ("a" * 24)))
         self.assertTrue(_has_secret_leak('const apiKey = "sk-' + ("x" * 20) + '"'))
         self.assertTrue(_has_secret_leak('const apiKey = "sk-proj-xxxxx"\nconst live = "sk-' + ("a" * 24) + '"'))

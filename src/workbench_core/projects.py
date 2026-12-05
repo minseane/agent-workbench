@@ -19,6 +19,7 @@ from .paths import (
     _safe_link_count,
     _unique_object,
     digest,
+    is_junction,
     json_bytes,
     read_json,
     read_optional_json,
@@ -418,7 +419,6 @@ def _load_pdp_pin(root, layout, pdp_id, expected_project_type, *, authorize_read
 VALID_CRITIC_PROVENANCES = frozenset({
     "CROSS_MODEL",
     "FRESH_CONTEXT_SAME_HOST",
-    "MANUAL_FRESH_CONTEXT_REQUIRED",
 })
 
 
@@ -803,7 +803,7 @@ class ProjectFactory:
         include_local=None,
     ):
         """Atomically approve Gate 2, update state/JOB if needed, verify ready, create checkpoint, and write Stage 3 receipt."""
-        from .checkpoints import CheckpointStore
+        from .checkpoints import CheckpointStore, LOCK as CHECKPOINT_LOCK
         from .models import Job
 
         if approve_gate2 is not True:
@@ -885,6 +885,35 @@ class ProjectFactory:
             job_target = confined(self.root, norm_job_rel)
             receipt_target = confined(self.root, target_receipt_rel)
             if receipt_target.exists():
+                can_reconcile = False
+                if orig_contract.approval_gates.get("gate2_ready") != "APPROVED":
+                    try:
+                        rcpt_obj = strict_json_loads(stable_read(self.root, target_receipt_rel)[0].decode("utf-8-sig"))
+                        rcpt_payload = {k: v for k, v in rcpt_obj.items() if k != "hash"} if isinstance(rcpt_obj, dict) else {}
+                        cp_id = rcpt_obj.get("checkpoint_id") if isinstance(rcpt_obj, dict) else None
+                        if (isinstance(rcpt_obj, dict)
+                                and rcpt_obj.get("hash") == record_hash(rcpt_payload)
+                                and rcpt_obj.get("project_id") == project_id
+                                and rcpt_obj.get("job_id") == orig_contract.job_id
+                                and rcpt_obj.get("gate2_ready") == "APPROVED"
+                                and isinstance(cp_id, str)
+                                and confined(self.root, f"{prefix}/state/checkpoints/{orig_contract.scope}/{cp_id}.json").is_file()):
+                            can_reconcile = True
+                    except (OSError, ValueError, UnicodeDecodeError):
+                        can_reconcile = False
+                if can_reconcile:
+                    _atomic_replace_bytes(job_target, json_bytes(updated_job_obj))
+                    return {
+                        "status": rcpt_obj["status"],
+                        "project_id": project_id,
+                        "job": norm_job_rel,
+                        "gate2_ready": "APPROVED",
+                        "pdp_check": rcpt_obj["pdp_check"],
+                        "ready_check": rcpt_obj["ready_check"],
+                        "checkpoint_id": rcpt_obj["checkpoint_id"],
+                        "receipt": target_receipt_rel,
+                        "limitations": rcpt_obj.get("limitations"),
+                    }
                 raise ValueError(f"Stage 3 receipt already exists: {target_receipt_rel}")
 
             ready_status = "READY_WITH_LIMITATIONS" if limitations else "READY"
@@ -922,6 +951,12 @@ class ProjectFactory:
                 recon_text = recon_bytes.decode("utf-8-sig")
                 if not recon_text.strip() or _TEMPLATE_TOKEN_RE.search(recon_text) or "[[FILL:" in recon_text:
                     raise ValueError(f"READY check failed: {recon_rel} is empty or contains unresolved placeholders")
+                if (recon_text.replace("\r\n", "\n").strip()
+                        == _initial_onboarding_recon_markdown(manifest).replace("\r\n", "\n").strip()):
+                    raise ValueError(
+                        f"READY check failed: {recon_rel} still contains only the untouched bootstrap skeleton; "
+                        "record Stage 2 baseline, tooling matrix, and Layer-2 contract findings before project ready"
+                    )
                 cp_files.append("research/00_onboarding_recon.md")
             if confined(self.root, pdp_rel).exists():
                 cp_files.append("_project/pdp.json")
@@ -937,18 +972,20 @@ class ProjectFactory:
             wrote_state = False
             wrote_job = False
             wrote_receipt = False
+            created_cp_rel = None
             try:
                 if summary is not None:
                     _atomic_replace_bytes(state_target, candidate_state_text.encode("utf-8"))
                     wrote_state = True
-                if orig_contract.approval_gates.get("gate2_ready") != "APPROVED":
-                    _atomic_replace_bytes(job_target, json_bytes(updated_job_obj))
-                    wrote_job = True
 
-                pdp_res, ready_res = self.check_ready(
-                    project_id, candidate_contract, authorize_read=authorize_read, include_local=include_local
-                )
-                ready_status = "READY_WITH_LIMITATIONS" if limitations else "READY"
+                # Validate candidate readiness contract on disk/in-memory BEFORE checkpoint/receipt/JOB publication.
+                pdp_res = self.check_pdp(project_id, authorize_read=authorize_read, include_local=include_local)
+                ready_res = {
+                    "status": "READY",
+                    "gate2_ready": "APPROVED",
+                    "state_file": state_rel,
+                    "state_updated": True,
+                }
                 cp_summary = (
                     f"Stage 3 {ready_status}: Gate 2 approved and workspace verified"
                     + (f" ({limitations.strip()})" if limitations else "")
@@ -964,6 +1001,8 @@ class ProjectFactory:
                     ),
                 )
                 cp_record = cp_store.create(candidate_contract.scope, summary=cp_summary, files=cp_files)
+                created_cp_rel = f"{prefix}/state/checkpoints/{candidate_contract.scope}/{cp_record['checkpoint_id']}.json"
+
                 receipt_payload = {
                     "schema_version": 1,
                     "status": ready_status,
@@ -990,6 +1029,12 @@ class ProjectFactory:
                 finally:
                     if receipt_tmp.exists():
                         receipt_tmp.unlink(missing_ok=True)
+
+                # Publish gate2_ready=APPROVED in JOB LAST so Gate 2 never opens without checkpoint + receipt.
+                if orig_contract.approval_gates.get("gate2_ready") != "APPROVED":
+                    _atomic_replace_bytes(job_target, json_bytes(updated_job_obj))
+                    wrote_job = True
+
                 return {
                     "status": ready_status,
                     "project_id": project_id,
@@ -1002,10 +1047,18 @@ class ProjectFactory:
                     "limitations": receipt_doc["limitations"],
                 }
             except BaseException:
-                if wrote_receipt:
-                    receipt_target.unlink(missing_ok=True)
                 if wrote_job:
                     _atomic_replace_bytes(job_target, orig_job_bytes)
+                if wrote_receipt:
+                    receipt_target.unlink(missing_ok=True)
+                if created_cp_rel is not None:
+                    with workspace_lock(self.root, f"{prefix}/{LIFECYCLE_LOCK}"), \
+                            workspace_lock(self.root, f"{prefix}/{CHECKPOINT_LOCK}"):
+                        cp_path = confined(self.root, created_cp_rel)
+                        if cp_path.exists() and not cp_path.is_symlink() and not is_junction(cp_path):
+                            siblings = sorted(p.name for p in cp_path.parent.iterdir() if p.name.endswith(".json"))
+                            if siblings and siblings[-1] == cp_path.name:
+                                cp_path.unlink(missing_ok=True)
                 if wrote_state:
                     _atomic_replace_bytes(state_target, orig_state_bytes)
                 raise

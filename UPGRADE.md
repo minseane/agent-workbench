@@ -9,7 +9,7 @@ Run read-only update detection (or ask your AI assistant *"Check for APWU update
 python -B wb.py --json doctor --check-update
 ```
 - Reads local version + upstream repo from `pyproject.toml` and checks GitHub's latest release API read-only (`0` local edits, `"auto_applied": false`).
-- Automatically detects whether your folder is a **`git_clone`** or a **`zip_extract`** and outputs exact safe upgrade steps (`UPDATE_AVAILABLE`, `UP_TO_DATE`, or `OFFLINE_OR_UNREACHABLE`).
+- Automatically detects whether your folder is a **`git_clone`** or a **`zip_extract`** and outputs exact safe upgrade steps (`UPDATE_AVAILABLE`, `UP_TO_DATE`, `OFFLINE_OR_UNREACHABLE`, `NOT_CONFIGURED` if local `pyproject.toml` lacks valid version/GitHub repo metadata, or `NO_RELEASE_PUBLISHED` if GitHub returns HTTP 404).
 
 ## 2. What Stays Safe During Upgrades
 

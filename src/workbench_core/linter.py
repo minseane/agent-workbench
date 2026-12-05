@@ -26,7 +26,7 @@ _OSS_README_TELEMETRY_RE = re.compile(
 )
 _IGNORED_SCAN_PARTS = frozenset({
     "__pycache__", ".git", ".venv", "venv", "node_modules",
-    "workspaces", "local_catalog", "source_archives", "work", "data",
+    "workspaces", "local_catalog", "source_archives",
 })
 _INSTRUCTION_CAPS = (
     ("AGENTS.md", 120),
@@ -231,7 +231,7 @@ def _check_zero_stubs(root, layout=None):
             "AGENTS.md",
             "CLAUDE.md",
             "README.md",
-            "docs/*.md",
+            "docs/**/*.md",
             "src/**/*.py",
             "config/*.json",
             "templates/**/PROJECT.json",

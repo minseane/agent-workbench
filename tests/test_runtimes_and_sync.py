@@ -112,17 +112,17 @@ class RuntimesAndSyncTests(unittest.TestCase):
             shutil.copy2(ROOT / "config/runtime_profiles.json", custom_root / "config/runtime_profiles.json")
             (custom_root / "config/runtime_profiles.local.json").write_text(
                 json.dumps({
-                    "forbidden_opaque_aliases": ["flash", "flash_lite", "pro"],
-                    "model_effort_caps": {"astra": ["minimal", "low", "medium"]},
+                    "forbidden_opaque_aliases": ["opaque-alias-1", "tiny-alias"],
+                    "model_effort_caps": {"demo-capped-model": ["minimal", "low", "medium"]},
                 }),
                 encoding="utf-8",
             )
             with patch.dict(os.environ, {"WORKBENCH_PORTABLE_CI": "0"}):
-                for alias in ("flash", "flash_lite", "pro"):
+                for alias in ("opaque-alias-1", "tiny-alias"):
                     with self.assertRaisesRegex(ValueError, "forbidden opaque model alias"):
                         AntigravityCLIAdapter(custom_root, model=alias)
                 with self.assertRaisesRegex(ValueError, "prohibits effort"):
-                    CodexCLIAdapter(custom_root, model="gpt-6.2-astra", effort="high")
+                    CodexCLIAdapter(custom_root, model="demo-capped-model", effort="high")
 
         safe_env = _safe_runtime_environment()
         self.assertEqual(safe_env.get("GIT_TERMINAL_PROMPT"), "0")

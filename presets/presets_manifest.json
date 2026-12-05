@@ -28,7 +28,7 @@
       "base_project_type": "desktop-web-app",
       "path": "presets/desktop-web-app.md",
       "pdp_id": "desktop-web-app",
-      "sha256": "3070968f75dcadd26ad7872b4cfba7bc91a0a614a824ec5218d9e9801962c70b",
+      "sha256": "b301c2c87ccc5e9be7fec685e635ea579e1e2479974eb4dce0a27d3ef11c5bbd",
       "tier": "DEEP",
       "version": "1.0.0"
     },
@@ -36,7 +36,7 @@
       "base_project_type": "automation",
       "path": "presets/automation.md",
       "pdp_id": "automation",
-      "sha256": "4665f657ddc350cbfd09ce4154cfa3e95ba6b12fd8e5001b5a968e91baebc510",
+      "sha256": "b243b76155fb8de3db03a33286a2184bd26edadf67d41ec2fc128b4433a1e40a",
       "tier": "DEEP",
       "version": "1.0.0"
     },

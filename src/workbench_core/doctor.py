@@ -21,7 +21,7 @@ from .paths import is_junction, resolve_library_root, strict_json_loads
 from .runtimes import load_runtime_profiles, resolve_qa_runtime
 
 _UNITTEST_SUMMARY_RE = re.compile(r"Ran\s+(\d+)\s+tests?\s+in\s+([0-9.]+s)")
-_SEMVER_RE = re.compile(r"^\s*v?(\d+)\.(\d+)\.(\d+)\s*$")
+_SEMVER_RE = re.compile(r"^\s*v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z.-]+)?\s*$")
 _GITHUB_REPO_URL_RE = re.compile(r"^https://github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+?)(?:\.git)?/?$")
 _MAX_PYPROJECT_BYTES = 65536
 _MAX_RELEASE_JSON_BYTES = 65536
@@ -42,7 +42,41 @@ def _parse_semver(raw):
     if not isinstance(raw, str):
         return None
     match = _SEMVER_RE.fullmatch(raw)
-    return tuple(int(match.group(idx)) for idx in (1, 2, 3)) if match else None
+    if not match:
+        return None
+    major, minor, patch = (int(match.group(idx)) for idx in (1, 2, 3))
+    raw_pre = match.group(4)
+    if raw_pre is None:
+        return (major, minor, patch, (), f"{major}.{minor}.{patch}")
+    pre_parts = []
+    for part in raw_pre.split("."):
+        if part.isdigit():
+            if len(part) > 1 and part.startswith("0"):
+                return None
+            pre_parts.append((0, (len(part), part)))
+        else:
+            pre_parts.append((1, part))
+    return (major, minor, patch, tuple(pre_parts), f"{major}.{minor}.{patch}-{raw_pre}")
+
+
+def _compare_semver(lhs, rhs):
+    """Compare two _parse_semver tuples following SemVer 2.0.0 precedence."""
+    l_core, r_core = lhs[:3], rhs[:3]
+    if l_core != r_core:
+        return -1 if l_core < r_core else 1
+    l_pre, r_pre = lhs[3], rhs[3]
+    if not l_pre and not r_pre:
+        return 0
+    if not l_pre:
+        return 1
+    if not r_pre:
+        return -1
+    for lp, rp in zip(l_pre, r_pre):
+        if lp != rp:
+            return -1 if lp < rp else 1
+    if len(l_pre) == len(r_pre):
+        return 0
+    return -1 if len(l_pre) < len(r_pre) else 1
 
 
 def _read_local_version_and_repo(root_path):
@@ -155,7 +189,21 @@ def check_upstream_update(root_path, *, fetch_fn=None, timeout=5):
             "detail": f"HTTP {exc.code}",
             "safe_upgrade_steps": steps,
         }
-    except (OSError, urllib.error.URLError, TimeoutError, ValueError, json.JSONDecodeError) as exc:
+    except (OSError, urllib.error.URLError, TimeoutError, ValueError, json.JSONDecodeError, RecursionError) as exc:
+        if isinstance(exc, (RecursionError, json.JSONDecodeError)):
+            detail = "invalid release metadata json"
+        elif isinstance(exc, ValueError):
+            msg = str(exc)
+            if "exceeds byte cap" in msg:
+                detail = "release metadata exceeds byte cap"
+            elif "disallowed GitHub update redirect" in msg:
+                detail = "disallowed GitHub update redirect"
+            elif "fetch_fn" in msg:
+                detail = "invalid fetch_fn response type"
+            else:
+                detail = "invalid release metadata json"
+        else:
+            detail = "network timeout or transport error"
         return {
             "status": "OFFLINE_OR_UNREACHABLE",
             "current_version": current_version,
@@ -164,21 +212,21 @@ def check_upstream_update(root_path, *, fetch_fn=None, timeout=5):
             "auto_applied": False,
             "install_mode": install_mode,
             "release_url": f"https://github.com/{repo_slug}/releases",
-            "detail": str(exc)[:160],
+            "detail": detail,
             "safe_upgrade_steps": steps,
         }
 
     tag_name = payload.get("tag_name") if isinstance(payload, dict) else None
-    latest_tuple = _parse_semver(tag_name)
-    current_tuple = _parse_semver(current_version)
-    latest_clean = ".".join(str(x) for x in latest_tuple) if latest_tuple else None
+    latest_parsed = _parse_semver(tag_name)
+    current_parsed = _parse_semver(current_version)
+    latest_clean = latest_parsed[4] if latest_parsed else None
     raw_html = payload.get("html_url") if isinstance(payload, dict) else None
     safe_html = (
         raw_html.strip()
         if isinstance(raw_html, str) and raw_html.strip().startswith(f"https://github.com/{repo_slug}/")
         else f"https://github.com/{repo_slug}/releases"
     )
-    if latest_tuple is None or current_tuple is None:
+    if latest_parsed is None or current_parsed is None:
         return {
             "status": "OFFLINE_OR_UNREACHABLE",
             "current_version": current_version,
@@ -191,7 +239,7 @@ def check_upstream_update(root_path, *, fetch_fn=None, timeout=5):
             "safe_upgrade_steps": steps,
         }
 
-    has_update = latest_tuple > current_tuple
+    has_update = _compare_semver(latest_parsed, current_parsed) > 0
     return {
         "status": "UPDATE_AVAILABLE" if has_update else "UP_TO_DATE",
         "current_version": current_version,

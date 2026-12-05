@@ -94,7 +94,7 @@ Present the scaffolded workspace path, `research/00_onboarding_recon.md`, `AGENT
 ## 3. Stage 3 — Atomic `project ready`, Verify & `W1` Handoff
 
 ### 3.1 Verification Before `READY` & Onboarding -> `W1` Handoff
-Use the atomic Stage 3 readiness command (then inspect anytime via `project validate --check-ready --job <JOB_BOOTSTRAP_PATH>`):
+Use the atomic Stage 3 readiness command (then inspect anytime via `project validate <project_id> --check-ready --job <JOB_BOOTSTRAP_PATH>`):
 1. After user Gate 2 confirmation, run `project ready <project_id> --job <JOB_BOOTSTRAP_PATH> --approve-gate2 --summary "<Stage 3 state summary>" [--limitations "<disclosed limits>"]`
    - Atomically validates `JOB_BOOTSTRAP`, sets `gate2_ready: "APPROVED"`, updates `_project/state.md`, verifies `check_pdp()`, `check_ready()`, and non-empty `research/00_onboarding_recon.md`, creates the initial Stage 3 `CheckpointStore` entry, and writes the Stage 3 receipt (`READY` or `READY_WITH_LIMITATIONS`).
 2. `project validate <project_id> --check-ready --job <JOB_BOOTSTRAP_PATH>` & `verify-core` (or `verify-core --portable`) to verify read-only.

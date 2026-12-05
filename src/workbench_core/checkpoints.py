@@ -1,10 +1,13 @@
 """Immutable, project-scoped recovery records with file hash verification."""
 from dataclasses import asdict
 from datetime import datetime, timezone
+import os
 import re
+import stat
 from uuid import uuid4
 
 from .orchestration import FileEvidence, _sequence
+from .paths import _safe_link_count
 from .projects import (
     PROJECTS, LIFECYCLE_LOCK, _no_authorization_required, evidence_path, file_hash, memory_pointer, read_data, record_hash,
     safe_text, slug, workspace_lock, write_data,
@@ -119,6 +122,17 @@ class CheckpointStore:
             }
             record = {**payload, "hash": record_hash(payload)}
             self._path(folder).mkdir(exist_ok=True)
+            for stale_tmp in sorted(self._path(folder).glob("*.json.tmp")):
+                stem = stale_tmp.name.removesuffix(".json.tmp")
+                if not CHECKPOINT_ID.fullmatch(stem):
+                    continue
+                self.authorize(f"{self.prefix}/{folder}/{stale_tmp.name}")
+                st_info = stale_tmp.lstat()
+                if (not stat.S_ISREG(st_info.st_mode)
+                        or getattr(st_info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+                        or not _safe_link_count(stale_tmp, st_info)):
+                    raise ValueError(f"unsafe orphaned checkpoint temporary: {stale_tmp.name}")
+                stale_tmp.unlink()
             write_data(self.factory.root, rel, record, self.authorize,
                        lock_token=checkpoint_lock_token, new=True)
         return record

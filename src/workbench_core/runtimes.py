@@ -231,7 +231,7 @@ def load_runtime_profiles(root=None, *, include_local=None):
                 data["qa_fallback_order"] = list(order)
             if "forbidden_opaque_aliases" in override:
                 local_aliases = list(_normalize_forbidden_aliases(override["forbidden_opaque_aliases"], source=local_rel))
-                if detect_layout(base_dir).mode == "core":
+                if used_fallback or detect_layout(profile_root).mode == "core":
                     base_aliases = list(_normalize_forbidden_aliases(data.get("forbidden_opaque_aliases"), source=profile_rel))
                     merged_aliases = list(dict.fromkeys([*base_aliases, *local_aliases]))
                     data["forbidden_opaque_aliases"] = merged_aliases
@@ -239,7 +239,7 @@ def load_runtime_profiles(root=None, *, include_local=None):
                     data["forbidden_opaque_aliases"] = local_aliases
             if "model_effort_caps" in override:
                 local_caps = _normalize_model_effort_caps(override["model_effort_caps"], source=local_rel)
-                if detect_layout(base_dir).mode == "core":
+                if used_fallback or detect_layout(profile_root).mode == "core":
                     base_caps = _normalize_model_effort_caps(data.get("model_effort_caps"), source=profile_rel)
                     merged_caps = {k: list(v) for k, v in base_caps.items()}
                     for pat, allowed_efforts in local_caps.items():

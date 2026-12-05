@@ -34,4 +34,4 @@ Run the single-command ACI gate before declaring work ready:
 python -B wb.py --json verify-core --portable
 ```
 *(Or via module path: `PYTHONPATH=src python3 -B -m workbench_core --json verify-core --portable` on POSIX / `$env:PYTHONPATH="src"; python -B -m workbench_core --json verify-core --portable` on Windows PowerShell.)*
-Always report the exact command, exit status, and test counts (`DONE / UNTESTED / NEEDS INPUT`).
+Always report the exact command, exit status, and test counts (`DONE / UNTESTED / NEEDS INPUT`). At `W4`/`W5` closeouts adding features, CLI commands, or presets, verify all 3 documentation surfaces (`README.md`/`docs/readme.vi.md`, `docs/user-guide*.md` + `CHANGELOG.md`, `AGENTS.md`/`docs/architecture.md`) and run `docs-sync-audit`.

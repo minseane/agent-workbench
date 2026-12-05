@@ -144,7 +144,9 @@ def safe_path(root, path):
     return cursor
 
 
-def _read_regular_snapshot(root, path):
+def _read_regular_snapshot(root, path, *, max_bytes=None):
+    if max_bytes is not None and (isinstance(max_bytes, bool) or not isinstance(max_bytes, int) or max_bytes < 0):
+        raise ValueError("max_bytes must be a non-negative integer")
     target = safe_path(root, path)
     before = target.lstat()
     if (stat.S_ISLNK(before.st_mode)
@@ -154,6 +156,8 @@ def _read_regular_snapshot(root, path):
         raise ValueError(f"expected a regular file: {path}")
     if not _safe_link_count(target, before):
         raise ValueError(f"unrecognized hard-link alias rejected: {path}")
+    if max_bytes is not None and before.st_size > max_bytes:
+        raise ValueError(f"file exceeds {max_bytes} byte read cap: {path}")
     flags = (
         os.O_RDONLY
         | getattr(os, "O_BINARY", 0)
@@ -169,9 +173,13 @@ def _read_regular_snapshot(root, path):
             raise ValueError(f"file drift during read: {path}")
         if not _safe_link_count(target, finfo):
             raise ValueError(f"unrecognized hard-link alias rejected: {path}")
+        if max_bytes is not None and finfo.st_size > max_bytes:
+            raise ValueError(f"file exceeds {max_bytes} byte read cap: {path}")
         with os.fdopen(fd, "rb") as stream:
             fd = None
-            data = stream.read()
+            data = stream.read(max_bytes + 1) if max_bytes is not None else stream.read()
+            if max_bytes is not None and len(data) > max_bytes:
+                raise ValueError(f"file exceeds {max_bytes} byte read cap: {path}")
             after = os.fstat(stream.fileno())
     finally:
         if fd is not None:
@@ -191,12 +199,12 @@ def _read_regular_bytes(root, path):
     return _read_regular_snapshot(root, path)[0]
 
 
-def stable_read(root, path, expected=None):
-    first, first_stat = _read_regular_snapshot(root, path)
+def stable_read(root, path, expected=None, *, max_bytes=None):
+    first, first_stat = _read_regular_snapshot(root, path, max_bytes=max_bytes)
     checksum = digest(first)
     if expected is not None and (not HEX.fullmatch(expected) or checksum != expected.lower()):
         raise ValueError(f"hash mismatch: {path}")
-    second, second_stat = _read_regular_snapshot(root, path)
+    second, second_stat = _read_regular_snapshot(root, path, max_bytes=max_bytes)
     if second != first or not os.path.samestat(first_stat, second_stat):
         raise ValueError(f"hash drift during read: {path}")
     return second, checksum

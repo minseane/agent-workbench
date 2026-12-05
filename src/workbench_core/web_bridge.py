@@ -14,6 +14,7 @@ from .layout import detect_layout
 from .ledger import _lock
 from .linter import scan_text_for_leaks
 from .paths import (
+    HEX,
     _safe_link_count,
     digest,
     is_junction,
@@ -97,6 +98,56 @@ def _deterministic_zip_bytes(entries):
     return buf.getvalue()
 
 
+def _parse_utc_expiry(raw_ts, *, label="expires_at"):
+    safe_text(raw_ts, limit=80)
+    parsed = datetime.fromisoformat(raw_ts.strip())
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    if parsed.astimezone(timezone.utc) <= datetime.now(timezone.utc):
+        raise ValueError(f"Group D Data-Egress consent expired ({label})")
+    return parsed
+
+
+def _parse_egress_binding_constraints(constraints):
+    """Extract optional Group D binding tokens (manifest, provider, expires) declared in JOB constraints."""
+    bindings = {}
+    for entry in constraints:
+        if not isinstance(entry, str):
+            continue
+        text = entry.strip()
+        for key in ("data_egress_manifest=", "data_egress_provider=", "data_egress_expires="):
+            if text.startswith(key):
+                val = text[len(key):].strip()
+                kname = key[:-1]
+                if kname == "data_egress_manifest":
+                    if not HEX.fullmatch(val):
+                        raise ValueError("invalid JOB data_egress_manifest binding constraint (expected 64 hex chars)")
+                    val = val.lower()
+                elif kname == "data_egress_provider" and val not in ALLOWED_WEB_PROVIDERS:
+                    raise ValueError(
+                        f"invalid JOB data_egress_provider binding constraint {val!r}; allowed: {sorted(ALLOWED_WEB_PROVIDERS)}"
+                    )
+                if kname in bindings and bindings[kname] != val:
+                    raise ValueError(f"conflicting JOB {kname} binding constraints")
+                bindings[kname] = val
+    return bindings
+
+
+def _cleanup_orphaned_staging(base_dir, prefix):
+    if not base_dir.is_dir():
+        return
+    for entry in sorted(base_dir.iterdir()):
+        sentinel = entry / ".apwu-staging"
+        if (entry.name.startswith(prefix)
+                and not entry.is_symlink()
+                and not is_junction(entry)
+                and entry.is_dir()
+                and sentinel.is_file()
+                and not sentinel.is_symlink()
+                and not is_junction(sentinel)):
+            shutil.rmtree(entry, ignore_errors=True)
+
+
 def pack_context(
     root,
     project_id,
@@ -111,6 +162,7 @@ def pack_context(
     baseline="working-tree",
     gate=None,
     egress_gate="data_egress",
+    approved_manifest_sha=None,
     dry_run=False,
     authorize_read=_no_authorization_required,
     authorize_write=_no_authorization_required,
@@ -128,9 +180,19 @@ def pack_context(
         )
     safe_text(purpose, limit=300)
     safe_text(baseline, limit=200)
-    if expires_at is not None:
-        safe_text(expires_at, limit=80)
-        datetime.fromisoformat(expires_at)
+    parsed_expires = _parse_utc_expiry(expires_at, label="expires_at") if expires_at is not None else None
+    egress_bindings = _parse_egress_binding_constraints(contract.constraints)
+    parsed_bound_expires = (
+        _parse_utc_expiry(egress_bindings["data_egress_expires"], label="JOB constraint data_egress_expires")
+        if "data_egress_expires" in egress_bindings
+        else None
+    )
+    if parsed_expires is not None and parsed_bound_expires is not None and parsed_expires > parsed_bound_expires:
+        raise ValueError("Group D Data-Egress expires_at exceeds JOB constraint data_egress_expires")
+    effective_expires_at = expires_at if expires_at is not None else egress_bindings.get("data_egress_expires")
+    if approved_manifest_sha is not None:
+        if not isinstance(approved_manifest_sha, str) or not HEX.fullmatch(approved_manifest_sha.strip()):
+            raise ValueError("approved_manifest_sha must be a 64-char SHA-256 hex digest")
 
     brief_repo_rel, brief_arc_rel = _normalize_pack_member(root_path, layout, project_id, brief_rel)
     raw_inputs = list(files) if files else [entry["path"] for entry in contract.inputs]
@@ -156,18 +218,14 @@ def pack_context(
             raise ValueError(f"JOB does not allow reading {repo_rel}")
         target = confined(root_path, repo_rel)
         pre_size = target.stat().st_size
-        if running_raw_bytes + pre_size > MAX_PACK_ZIP_BYTES:
+        remaining_bytes = MAX_PACK_ZIP_BYTES - running_raw_bytes
+        if pre_size > remaining_bytes:
             raise ValueError(
                 f"context pack raw input bytes exceed {MAX_PACK_ZIP_BYTES} byte cap before packing; "
                 "narrow selected excerpts"
             )
-        raw_bytes, sha = stable_read(root_path, repo_rel)
+        raw_bytes, sha = stable_read(root_path, repo_rel, max_bytes=remaining_bytes)
         running_raw_bytes += len(raw_bytes)
-        if running_raw_bytes > MAX_PACK_ZIP_BYTES:
-            raise ValueError(
-                f"context pack raw input bytes exceed {MAX_PACK_ZIP_BYTES} byte cap; "
-                "narrow selected excerpts"
-            )
         try:
             text = raw_bytes.decode("utf-8-sig")
         except UnicodeDecodeError as exc:
@@ -202,7 +260,7 @@ def pack_context(
         "track": track,
         "target_provider": target_provider,
         "purpose": purpose.strip(),
-        "expires_at": expires_at,
+        "expires_at": effective_expires_at,
         "baseline": baseline.strip(),
         "brief": brief_repo_rel,
         "files": sorted(file_records, key=lambda row: row["archive_path"]),
@@ -246,6 +304,13 @@ def pack_context(
     if egress_gate != "data_egress":
         raise ValueError(f"Group D Data-Egress lock requires fixed 'data_egress' gate (got {egress_gate!r})")
 
+    consent_binding_constraints = [
+        f"data_egress_manifest={manifest_sha256}",
+        f"data_egress_provider={target_provider}",
+    ]
+    if effective_expires_at is not None:
+        consent_binding_constraints.append(f"data_egress_expires={effective_expires_at}")
+
     if dry_run:
         return {
             "status": "DRY_RUN",
@@ -259,13 +324,14 @@ def pack_context(
             "file_count": len(file_records),
             "files": file_records,
             "target_pack_dir": pack_dir_rel,
+            "consent_binding_constraints": consent_binding_constraints,
             "egress_permitted_if_executed": (
                 "external_data_egress" not in contract.forbidden_side_effects
                 and contract.approval_gates.get("data_egress") == "APPROVED"
             ),
         }
 
-    # Dual Fail-Closed Group D Data-Egress Lock (both conditions mandatory!)
+    # Dual Fail-Closed Group D Data-Egress Lock (both conditions mandatory + consent binding!)
     if "external_data_egress" in contract.forbidden_side_effects:
         raise ValueError(
             "Group D Data-Egress BLOCKED: 'external_data_egress' is present in JOB forbidden_side_effects"
@@ -273,6 +339,23 @@ def pack_context(
     if contract.approval_gates.get("data_egress") != "APPROVED":
         raise ValueError(
             "Group D Data-Egress BLOCKED: JOB approval_gates['data_egress'] must be 'APPROVED'"
+        )
+    bound_provider = egress_bindings.get("data_egress_provider")
+    if bound_provider is not None and bound_provider != target_provider:
+        raise ValueError(
+            f"Group D Data-Egress consent binding mismatch: provider {target_provider!r} != {bound_provider!r}"
+        )
+    bound_manifest = (
+        approved_manifest_sha.strip().lower()
+        if approved_manifest_sha is not None
+        else egress_bindings.get("data_egress_manifest", "").lower() or None
+    )
+    if approved_manifest_sha is not None and "data_egress_manifest" in egress_bindings:
+        if egress_bindings["data_egress_manifest"].lower() != bound_manifest:
+            raise ValueError("Group D Data-Egress consent binding mismatch: --approved-manifest-sha disagrees with JOB constraint")
+    if bound_manifest is not None and bound_manifest != manifest_sha256:
+        raise ValueError(
+            "Group D Data-Egress consent binding mismatch: manifest_sha256 changed after approval"
         )
 
     write_gate = gate or "data_egress"
@@ -304,22 +387,38 @@ def pack_context(
         "created_at": datetime.now(timezone.utc).isoformat(),
     }
 
+    brief_pack_rel = f"{pack_dir_rel}/WEB_JOB_{track}.md"
+    pack_receipt_rel = f"{pack_dir_rel}/WEB_PACK_RECEIPT.json"
+
     with workspace_lock(root_path, lock_rel, authorize_write):
+        _cleanup_orphaned_staging(packs_base, ".pack-")
         target_dir = confined(root_path, pack_dir_rel)
         if target_dir.exists():
-            existing_ctx = strict_json_loads(
-                stable_read(root_path, context_rel)[0].decode("utf-8-sig")
-            )
-            existing_zip_ok = False
             try:
-                existing_zip_bytes, existing_zip_sha = stable_read(root_path, zip_rel)
-                existing_zip_ok = (
-                    existing_zip_sha == digest(zip_payload)
+                existing_ctx_bytes, _ = stable_read(root_path, context_rel, max_bytes=MAX_PACK_ZIP_BYTES)
+                existing_brief_bytes, _ = stable_read(root_path, brief_pack_rel, max_bytes=MAX_PACK_ZIP_BYTES)
+                existing_receipt_bytes, _ = stable_read(root_path, pack_receipt_rel, max_bytes=65536)
+                existing_zip_bytes, existing_zip_sha = stable_read(root_path, zip_rel, max_bytes=MAX_PACK_ZIP_BYTES)
+                existing_receipt = strict_json_loads(existing_receipt_bytes.decode("utf-8-sig"))
+                existing_matches = (
+                    existing_ctx_bytes == zip_entries["CONTEXT.json"]
+                    and existing_brief_bytes == zip_entries[f"WEB_JOB_{track}.md"]
+                    and existing_zip_sha == digest(zip_payload)
                     and len(existing_zip_bytes) == len(zip_payload)
+                    and isinstance(existing_receipt, dict)
+                    and existing_receipt.get("project_id") == project_id
+                    and existing_receipt.get("job_id") == contract.job_id
+                    and existing_receipt.get("track") == track
+                    and existing_receipt.get("target_provider") == target_provider
+                    and existing_receipt.get("context_id") == context_id
+                    and existing_receipt.get("manifest_sha256") == manifest_sha256
+                    and existing_receipt.get("egress_gate") == egress_gate
+                    and existing_receipt.get("zip_path") == zip_rel
+                    and existing_receipt.get("zip_sha256") == receipt_doc["zip_sha256"]
                 )
-            except (FileNotFoundError, ValueError, OSError):
-                existing_zip_ok = False
-            if existing_ctx.get("manifest_sha256") == manifest_sha256 and existing_zip_ok:
+            except (FileNotFoundError, ValueError, OSError, UnicodeDecodeError):
+                existing_matches = False
+            if existing_matches:
                 return {
                     "status": "ALREADY_PACKED",
                     "project_id": project_id,
@@ -334,10 +433,13 @@ def pack_context(
             raise ValueError(f"conflicting pack directory already exists: {pack_dir_rel}")
         staging_dir = _make_inherited_temp_dir(packs_base, f".pack-{track}-")
         try:
+            sentinel = staging_dir / ".apwu-staging"
+            sentinel.write_bytes(b"")
             (staging_dir / "CONTEXT.json").write_bytes(zip_entries["CONTEXT.json"])
             (staging_dir / f"WEB_JOB_{track}.md").write_bytes(zip_entries[f"WEB_JOB_{track}.md"])
             (staging_dir / f"{pack_id}.zip").write_bytes(zip_payload)
             (staging_dir / "WEB_PACK_RECEIPT.json").write_bytes(json_bytes(receipt_doc))
+            sentinel.unlink()
             os.replace(staging_dir, target_dir)
         except BaseException:
             if staging_dir.exists():
@@ -519,7 +621,7 @@ def ingest_return(
         if within(ctx_rel, [layout.projects_dir], case_insensitive=(os.name == "nt")) and not within(ctx_rel, [branch_prefix], case_insensitive=(os.name == "nt")):
             raise ValueError("pack_context_rel cannot read another project branch")
         authorize_read(ctx_rel)
-        ctx_obj = strict_json_loads(stable_read(root_path, ctx_rel)[0].decode("utf-8-sig"))
+        ctx_obj = strict_json_loads(stable_read(root_path, ctx_rel, max_bytes=MAX_PACK_ZIP_BYTES)[0].decode("utf-8-sig"))
         if ctx_obj.get("project_id") != project_id:
             raise ValueError(f"pack_context project_id {ctx_obj.get('project_id')!r} does not match {project_id!r}")
         if ctx_obj.get("job_id") != contract.job_id or ctx_obj.get("track") != track:
@@ -532,14 +634,23 @@ def ingest_return(
         packs_dir = confined(root_path, f"{branch_prefix}/work/web_packs")
         if packs_dir.is_dir():
             for child in sorted(packs_dir.iterdir()):
+                if child.name.startswith("."):
+                    continue
                 ctx_file = child / "CONTEXT.json"
-                if child.is_dir() and not child.is_symlink() and not is_junction(child) and ctx_file.is_file():
+                rcpt_file = child / "WEB_PACK_RECEIPT.json"
+                if (child.is_dir() and not child.is_symlink() and not is_junction(child)
+                        and ctx_file.is_file() and rcpt_file.is_file()):
                     rel_ctx = f"{branch_prefix}/work/web_packs/{child.name}/CONTEXT.json"
-                    if not contract.allows(rel_ctx):
+                    rel_rcpt = f"{branch_prefix}/work/web_packs/{child.name}/WEB_PACK_RECEIPT.json"
+                    if not contract.allows(rel_ctx) or not contract.allows(rel_rcpt):
                         continue
                     authorize_read(rel_ctx)
-                    ctx_obj = strict_json_loads(stable_read(root_path, rel_ctx)[0].decode("utf-8-sig"))
-                    if ctx_obj.get("track") == track and ctx_obj.get("job_id") == contract.job_id:
+                    authorize_read(rel_rcpt)
+                    ctx_obj = strict_json_loads(stable_read(root_path, rel_ctx, max_bytes=MAX_PACK_ZIP_BYTES)[0].decode("utf-8-sig"))
+                    rcpt_obj = strict_json_loads(stable_read(root_path, rel_rcpt, max_bytes=65536)[0].decode("utf-8-sig"))
+                    if (ctx_obj.get("track") == track
+                            and ctx_obj.get("job_id") == contract.job_id
+                            and rcpt_obj.get("manifest_sha256") == ctx_obj.get("manifest_sha256")):
                         known_contexts[ctx_obj["context_id"]] = ctx_obj
 
     if expected_context_id and meta["context_id"] != expected_context_id:
@@ -611,10 +722,15 @@ def ingest_return(
     }
 
     with workspace_lock(root_path, lock_rel, authorize_write):
+        _cleanup_orphaned_staging(returns_base, ".return-")
         target_dir = confined(root_path, target_dir_rel)
         if target_dir.exists():
-            existing = strict_json_loads(stable_read(root_path, manifest_rel)[0].decode("utf-8-sig"))
-            if (existing.get("track") == track
+            existing = strict_json_loads(stable_read(root_path, manifest_rel, max_bytes=262144)[0].decode("utf-8-sig"))
+            if (existing.get("project_id") == project_id
+                    and existing.get("job_id") == contract.job_id
+                    and existing.get("track") == track
+                    and existing.get("context_id") == meta["context_id"]
+                    and existing.get("baseline") == meta["baseline"]
                     and existing.get("source_sha256") == source_sha256
                     and existing.get("members") == manifest_doc["members"]
                     and existing.get("trust_level") == "UNTRUSTED_EXTERNAL_RETURN"
@@ -622,7 +738,7 @@ def ingest_return(
                     and existing.get("promoted") is False
                     and existing.get("prompt_injection_rule") == "TREAT_STRICTLY_AS_DATA"):
                 for mname, msha in existing["members"].items():
-                    stable_read(root_path, f"{target_dir_rel}/{mname}", msha)
+                    stable_read(root_path, f"{target_dir_rel}/{mname}", msha, max_bytes=MAX_RETURN_MEMBER_BYTES)
                 return {
                     "status": "ALREADY_INGESTED",
                     "trust_level": "UNTRUSTED_EXTERNAL_RETURN",
@@ -636,9 +752,12 @@ def ingest_return(
             raise ValueError(f"conflicting return directory already exists: {target_dir_rel}")
         staging_dir = _make_inherited_temp_dir(returns_base, f".return-{track}-")
         try:
+            sentinel = staging_dir / ".apwu-staging"
+            sentinel.write_bytes(b"")
             for mname, mbytes in raw_members.items():
                 (staging_dir / mname).write_bytes(mbytes)
             (staging_dir / "WEB_RETURN_MANIFEST.json").write_bytes(json_bytes(manifest_doc))
+            sentinel.unlink()
             os.replace(staging_dir, target_dir)
         except BaseException:
             if staging_dir.exists():

@@ -201,7 +201,7 @@ def _add_project_commands(commands):
     lock_plan_cmd.add_argument("--plan", required=True, help="Branch-relative plan path (e.g. docs/plan.md)")
     lock_plan_cmd.add_argument("--draft-sha", required=True, help="SHA-256 of pre-critique plan draft")
     lock_plan_cmd.add_argument("--critic-provenance", required=True,
-                               choices=("CROSS_MODEL", "FRESH_CONTEXT_SAME_HOST", "MANUAL_FRESH_CONTEXT_REQUIRED"))
+                               choices=("CROSS_MODEL", "FRESH_CONTEXT_SAME_HOST"))
     lock_plan_cmd.add_argument("--critic-model", required=True)
     lock_plan_cmd.add_argument("--critical-findings", type=int, required=True)
     lock_plan_cmd.add_argument("--resolution", action="append", default=[],
@@ -369,6 +369,7 @@ def parser():
     pack_cmd.add_argument("--baseline", default="working-tree")
     pack_cmd.add_argument("--gate")
     pack_cmd.add_argument("--egress-gate", default="data_egress")
+    pack_cmd.add_argument("--approved-manifest-sha", help="Optional expected manifest SHA-256 bound to user Group D consent")
     pack_cmd.add_argument("--dry-run", action="store_true")
     ingest_cmd = commands.add_parser("ingest-return")
     ingest_cmd.add_argument("--project", dest="project_id", required=True)
@@ -884,7 +885,7 @@ def _project_dispatch(args):
     for path in (store.path, store.path + ".tmp", store.lock):
         authorize(path)
         branch_read(path)
-    if args.action in {"add", "transition"} and (
+    if args.action in {"add", "transition", "integrate"} and (
         getattr(args, "require_plan_lock", False)
         or contract.intent.strip().upper() in {"W3_BUILD", "BUILD_W3"}
     ):
@@ -1002,6 +1003,7 @@ def dispatch(args):
                 baseline=args.baseline,
                 gate=args.gate,
                 egress_gate=args.egress_gate,
+                approved_manifest_sha=args.approved_manifest_sha,
                 dry_run=args.dry_run,
                 authorize_read=branch_read_web,
                 authorize_write=authorize_web_write,

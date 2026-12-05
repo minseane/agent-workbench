@@ -1,4 +1,5 @@
 """Stdlib-only sync utility for curated external skill packs into local_catalog/."""
+from contextlib import contextmanager
 import hashlib
 import io
 import json
@@ -6,6 +7,7 @@ import os
 from pathlib import Path
 import shutil
 import stat
+import struct
 import urllib.parse
 import urllib.request
 import uuid
@@ -13,7 +15,7 @@ import zipfile
 
 from .layout import detect_layout
 from .ledger import _lock
-from .paths import HEX, is_junction, json_bytes, read_json, relative, safe_path
+from .paths import HEX, _safe_link_count, is_junction, json_bytes, read_json, relative, safe_path
 
 _MAX_ARCHIVE_BYTES = 50 * 1024 * 1024
 _MAX_EXTRACTED_BYTES = 100 * 1024 * 1024
@@ -206,6 +208,78 @@ def read_zip_member_bounded(archive, info, *, remaining_total_bytes, max_member_
     return b"".join(chunks)
 
 
+def _precheck_zip_central_directory(zip_bytes, raw_entry_cap):
+    """Fail fast on absurd EOCD / ZIP64 central directory entry counts before ZipFile parses metadata."""
+    total_len = len(zip_bytes)
+    if total_len < 22:
+        raise ValueError("invalid zip archive: truncated end of central directory")
+    search_start = max(0, total_len - (65536 + 22))
+    eocd_pos = -1
+    cursor = total_len - 22
+    while cursor >= search_start:
+        pos = zip_bytes.rfind(b"PK\x05\x06", search_start, cursor + 4)
+        if pos < 0:
+            break
+        _, _, _, _, _, _, c_len = struct.unpack_from("<HHHHIIH", zip_bytes, pos + 4)
+        if pos + 22 + c_len == total_len:
+            eocd_pos = pos
+            break
+        cursor = pos - 1
+    if eocd_pos < 0 or eocd_pos + 22 > total_len:
+        raise ValueError("invalid zip archive: missing end of central directory")
+    _disk, _cd_disk, _disk_entries, total_entries, cd_size, _cd_offset, comment_len = struct.unpack_from(
+        "<HHHHIIH", zip_bytes, eocd_pos + 4
+    )
+    if total_entries != 0xFFFF and total_entries > raw_entry_cap:
+        raise ValueError(f"archive total entry count ({total_entries}) exceeds {raw_entry_cap} cap")
+    if cd_size != 0xFFFFFFFF and cd_size > total_len:
+        raise ValueError("invalid zip archive: central directory exceeds payload size")
+    # Also inspect ZIP64 EOCD locator (signature PK\x06\x07 20 bytes immediately preceding EOCD)
+    loc_pos = eocd_pos - 20
+    if loc_pos >= 0 and zip_bytes[loc_pos:loc_pos + 4] == b"PK\x06\x07":
+        _z64_disk, z64_offset, _total_disks = struct.unpack_from("<IQI", zip_bytes, loc_pos + 4)
+        if z64_offset + 56 <= loc_pos and zip_bytes[z64_offset:z64_offset + 4] == b"PK\x06\x06":
+            _rec_sz, _vm, _vn, _d, _cdd, _de64, total_entries_64, cd_size_64, _cdo64 = struct.unpack_from(
+                "<QHHIIQQQQ", zip_bytes, z64_offset + 4
+            )
+            if total_entries_64 > raw_entry_cap:
+                raise ValueError(f"archive total entry count ({total_entries_64}) exceeds {raw_entry_cap} cap")
+            if cd_size_64 > total_len:
+                raise ValueError("invalid zip archive: zip64 central directory exceeds payload size")
+
+
+@contextmanager
+def _confined_sync_lock(root_path, lock_rel):
+    lock_path = safe_path(root_path, lock_rel)
+    if lock_path.is_symlink() or is_junction(lock_path):
+        raise ValueError(f"unsafe lock path: {lock_rel}")
+    flags = (
+        os.O_CREAT
+        | os.O_RDWR
+        | getattr(os, "O_BINARY", 0)
+        | getattr(os, "O_NOFOLLOW", 0)
+    )
+    fd = os.open(lock_path, flags, 0o600)
+    try:
+        finfo = os.fstat(fd)
+        linfo = lock_path.lstat()
+        if (not stat.S_ISREG(finfo.st_mode)
+                or not stat.S_ISREG(linfo.st_mode)
+                or getattr(linfo, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+                or not _safe_link_count(lock_path, finfo)
+                or not os.path.samestat(finfo, linfo)):
+            raise ValueError(f"unsafe lock file state: {lock_rel}")
+        with os.fdopen(fd, "a+b", buffering=0) as stream:
+            fd = None
+            with _lock(stream):
+                if not os.path.samestat(os.fstat(stream.fileno()), lock_path.lstat()):
+                    raise ValueError(f"sync lock identity drift: {lock_rel}")
+                yield stream
+    finally:
+        if fd is not None:
+            os.close(fd)
+
+
 def extract_safe_zip(
     zip_bytes,
     *,
@@ -225,6 +299,8 @@ def extract_safe_zip(
     seen_casefolded = set()
     extracted_bytes = 0
     reserved_folded = {name.casefold() for name in reserved_names}
+    raw_entry_cap = max(max_files * 8, max_files + 256)
+    _precheck_zip_central_directory(zip_bytes, raw_entry_cap)
     try:
         archive_cm = zipfile.ZipFile(io.BytesIO(zip_bytes))
     except zipfile.BadZipFile as exc:
@@ -232,7 +308,6 @@ def extract_safe_zip(
     try:
         with archive_cm as archive:
             raw_infos = archive.infolist()
-            raw_entry_cap = max(max_files * 8, max_files + 256)
             if len(raw_infos) > raw_entry_cap:
                 raise ValueError(f"archive total entry count ({len(raw_infos)}) exceeds {raw_entry_cap} cap")
             if flat_only:
@@ -331,11 +406,11 @@ def sync_curated_source(root, source_id, *, dry_run=False, urlopen_fn=None):
     base_catalog = safe_path(root_path, layout.local_catalog_dir)
     base_catalog.mkdir(parents=True, exist_ok=True)
     target_dir = safe_path(root_path, target_rel)
-    lock_path = base_catalog / f".sync-{source_id}.lock"
+    lock_rel = f"{layout.local_catalog_dir}/.sync-{source_id}.lock"
     backup_dir = base_catalog / f".backup-{source_id}.tmp"
 
     # Recover any orphaned backup left by an interrupted swap under lock BEFORE any network call.
-    with lock_path.open("a+b", buffering=0) as pre_lock_stream, _lock(pre_lock_stream):
+    with _confined_sync_lock(root_path, lock_rel):
         _recover_orphaned_backup(backup_dir, target_dir)
 
     opener = urlopen_fn or _default_urlopen
@@ -349,7 +424,7 @@ def sync_curated_source(root, source_id, *, dry_run=False, urlopen_fn=None):
     if expected_archive_sha and actual_archive_sha != expected_archive_sha.lower():
         raise ValueError(f"archive SHA-256 mismatch for {source_id}")
 
-    with lock_path.open("a+b", buffering=0) as lock_stream, _lock(lock_stream):
+    with _confined_sync_lock(root_path, lock_rel):
         # Re-check orphaned backup under the swap lock before mutating target_dir.
         _recover_orphaned_backup(backup_dir, target_dir)
 

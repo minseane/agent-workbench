@@ -20,7 +20,7 @@
 |---|---|---|---|---|---|
 | `automation/job_contract.md` | Triggers, inputs/outputs, idempotency key, SLA, retry/backoff, and blast-radius bounds | Main Orchestrator | `W1–W2` | `DATA` | Unambiguous schedule, timeout, secret, and egress bounds approved before `W2 Plan Lock` |
 | `automation/dry_run_plan.md` | Zero-write `--dry-run` simulation spec, diff preview format, and rollback steps | Main Orchestrator | `W2` | `DATA` | Proves `0` external mutations and deterministic planned diff prior to live `W3` run |
-| `qa/replay_matrix.csv` | Replay, backfill, duplicate-trigger, crash-recovery, and clock-skew test matrix | QA / Executor | `W2–W4` | `LOCKED` / `DATA` | `100%` deterministic pass across idempotency, partial-failure, and stale-lock recovery |
+| `qa/replay_matrix.csv` | Replay, backfill, duplicate-trigger, crash-recovery, and clock-skew test matrix | QA / Executor | `W2–W4` | `LOCKED` / `DATA` | `100%` deterministic pass across idempotency, partial-failure, and stale-lock recovery without duplicate side effects |
 | `automation/runbook.md` | Scheduler install (`Task Scheduler`/`cron`/`systemd`), alerts, secrets wiring, recovery | Integrator | `W3–W4` | `DATA` / `MUTABLE` | Verified operator commands matching actual CLI flags, exit codes, and alert hooks |
 | `docs/user-guide.md` | Operator configuration reference, environment variables, backfill & troubleshooting guide | Main Orchestrator | `W4–W5` | `DATA` | Matches live CLI flags, scheduler triggers, and error codes (`docs-sync-audit` clean) |
 | `README.md` | Human-first project showcase (problem, quick start, schedule overview, safe `--dry-run`) | Main Orchestrator | `W4–W5` | `DATA` | Zero internal trackers or session telemetry; concise external quick start verified |
@@ -66,7 +66,7 @@ Score all 5 axes (`Scope/Volume`, `Domain Clarity`, `Coupling/Concurrency`, `Bla
   - **1 Plan Wave:** User approves `plan_v1_sha256` with no structural defect -> `W2 Plan Lock`. **2 Plan Waves (`Plan Wave 2: Re-Plan & Lock`):** Triggered whenever user or Critic/Web-AI alters architecture, locks, or connectors — never push plan redesign into `W3`.
 - **Zero-Write `--dry-run`, Idempotency & Replay Rules:**
   - Every mutating runner MUST support `--dry-run` executing **0** external writes, **0** DB/API mutations, and printing deterministic planned actions + record counts.
-  - Backfills and replays MUST acquire the same SQLite idempotency lock (`WAL` + `UNIQUE(idempotency_key)` + lease TTL/heartbeat) and pass `qa/replay_matrix.csv` before `TaskStore.integrate()` promotion.
+  - Backfills and replays MUST enforce zero duplicate side effects and clean mid-run recovery via `qa/replay_matrix.csv` — either via SQLite (`WAL` + `UNIQUE(idempotency_key)` + lease TTL/heartbeat) or an equivalent native transactional uniqueness/lock guard in the target system — before `TaskStore.integrate()` promotion.
 - **`Tier 1/2/3` Criticality & Universal 3-Mode Multi-ADE Delegation:**
   - **`Tier 1 (CRITICAL_CORE)`:** Idempotency locks, lease/heartbeat recovery, secret-redaction guards, destructive-write sinks, and `TaskStore.integrate()` — Main Orchestrator authors and line-reviews (workers run blind read-only audits only).
   - **`Tier 2 (STANDARD_MODULE)`:** Disjoint source readers, `DuckDB`/`Polars` transforms, scheduler templates, and alert formatters — delegate via Native Subagents (`Mode A`), staging-scoped CLIs (`Mode B`), or `Outbound / Return` sessions (`Mode C`).

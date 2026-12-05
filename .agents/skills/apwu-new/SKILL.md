@@ -6,7 +6,7 @@ description: >-
   and W1 handoff without writing or installing anything before Gate 1 approval.
 license: AGPL-3.0
 ---
-# GENERATED FROM docs/new-onboarding.md sha256=4f25894c239e3de777736c0ee0768a5751d1c9b35d1cdbc3f54e4da4b29117c3
+# GENERATED FROM docs/new-onboarding.md sha256=43d260194f4236283671b69ededb10c8af8f59662f3f38f4de321a54bc00e238
 
 # APWU `/apwu-new` (Cross-ADE Onboarding Projection)
 
@@ -28,5 +28,5 @@ license: AGPL-3.0
    - Run `python -B wb.py --json project create <id> --type <type> --name "<Name>" --objective "<Objective>" --owner <owner> --integrator <integrator> --bootstrap --approve-gate1 [--pdp <pdp_id>] [--comm-mode "..."]` (initializes `research/00_onboarding_recon.md` + `<branch>/research` scope + `user_preferences.local.json` after Gate 1).
    - Populate `research/00_onboarding_recon.md`, present workspace + `JOB_BOOTSTRAP_<id>.json` (for `RECONFIGURE_EXISTING`, bind adopted path + stage), and **STOP at Gate 2** (never start `BUILD` in the onboarding turn).
 3. **Stage 3 (Atomic `project ready`, `READY` & `W1` Handoff):**
-   - After user Gate 2 confirmation, run `python -B wb.py --json project ready <id> --job <JOB_BOOTSTRAP_PATH> --approve-gate2 --summary "<Stage 3 summary>" [--limitations "..."]`, then verify read-only via `project validate --check-ready --job <JOB_BOOTSTRAP_PATH>` + `verify-core`; close strictly as `READY`, `READY_WITH_LIMITATIONS`, or `BLOCKED` (keep `BUILD` halted on `BLOCKED`).
+   - After user Gate 2 confirmation, run `python -B wb.py --json project ready <id> --job <JOB_BOOTSTRAP_PATH> --approve-gate2 --summary "<Stage 3 summary>" [--limitations "..."]`, then verify read-only via `project validate <id> --check-ready --job <JOB_BOOTSTRAP_PATH>` + `verify-core`; close strictly as `READY`, `READY_WITH_LIMITATIONS`, or `BLOCKED` (keep `BUILD` halted on `BLOCKED`).
    - **Only on `READY` or `READY_WITH_LIMITATIONS`**, tell the user where they are (`READY -> W1` or active adopted stage), offer a ready-to-paste fresh-session prompt, and ensure every `W1..W5` `JOB` includes `<branch>/_project` and `<branch>/state` in `allowed_writes`.
